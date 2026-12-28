@@ -26,7 +26,6 @@ button.primary{background:var(--gold);border-color:#ffd877;color:var(--gold-ink)
 .who i{font-style:normal;font-weight:600;font-size:20px;margin-left:auto}
 .who.foe i{margin:0 auto 0 0}
 .who.me b{color:var(--me)} .who.foe b{color:var(--foe)}
-.who .case{display:none;color:var(--gold);font-size:17px} .who .case.on{display:block}
 .bar{position:relative;height:11px;margin-top:2px;border-radius:5px;background:#000a;overflow:hidden;box-shadow:inset 0 0 0 1px #fff2}
 .bar s,.bar u{position:absolute;inset:0;transform-origin:left;transition:transform .16s}
 .foe .bar s,.foe .bar u{transform-origin:right}
@@ -56,8 +55,8 @@ button.primary{background:var(--gold);border-color:#ffd877;color:var(--gold-ink)
 .track i{position:absolute;top:0;bottom:0;width:0;border-left:1px solid #ffffff2b;font:500 12.5px/1 Duel,sans-serif;color:#7f9aa3;display:flex;align-items:flex-end;padding:0 0 4px 4px}
 .chip{position:absolute;top:2px;bottom:2px;min-height:0;padding:0 2px;border-radius:6px;border:0;font-size:13px;gap:3px;font-weight:500;white-space:nowrap;overflow:hidden;color:#06211e;background:#58dccb}
 .chip svg{font-size:14px} .chip .lock{font-size:12px;opacity:.85}
-.chip.shot{background:var(--gold);color:var(--gold-ink)} .chip.nade{background:#ff8d5b;color:#2b0d02} .chip.wait{background:#54707a;color:#fff} .chip.take{background:#ffe9a6;color:#3a2a02}
-.foe .chip{background:#ff9384;color:#2e0803} .foe .chip.shot{background:#ff5b45;color:#fff} .foe .chip.wait{background:#5d4a4a;color:#fff} .foe .chip.take{background:#ffe9a6;color:#3a2a02}
+.chip.shot{background:var(--gold);color:var(--gold-ink)} .chip.nade{background:#ff8d5b;color:#2b0d02} .chip.wait{background:#54707a;color:#fff}
+.foe .chip{background:#ff9384;color:#2e0803} .foe .chip.shot{background:#ff5b45;color:#fff} .foe .chip.wait{background:#5d4a4a;color:#fff}
 .chip.void{opacity:.45;text-decoration:line-through}
 .chip.now{box-shadow:inset 0 0 0 2px #fff}
 #head{position:absolute;top:-3px;bottom:-3px;width:3px;margin-left:-1px;background:#fff;border-radius:2px;box-shadow:0 0 8px #fff;display:none}

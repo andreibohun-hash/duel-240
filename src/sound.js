@@ -1,6 +1,6 @@
 // Звук: синтез WebAudio без файлов. SND.init() вызывается первым касанием, иначе iOS молчит.
 const SND = (() => {
-  let ac = null, master = null, noise = null, muted = false, wind = null;
+  let loud = 1, ac = null, master = null, noise = null, muted = false, wind = null;
   function init(){
     if (ac){ if (ac.state === 'suspended') ac.resume().catch(() => {}); return; }
     try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
@@ -13,7 +13,7 @@ const SND = (() => {
     s.buffer = noise; s.loop = true; f.type = 'bandpass'; f.frequency.value = 320; f.Q.value = 0.6; g.gain.value = 0.018;
     lfo.frequency.value = 0.13; lg.gain.value = 0.01; lfo.connect(lg).connect(g.gain); s.connect(f).connect(g).connect(master); s.start(); lfo.start(); wind = g;
   }
-  function env(g, t, a, peak, d){ g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
+  function env(g, t, a, peak, d){ g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(Math.max(0.0002, peak * loud), t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
   function tone(o){                                  // o: f, to, d, v, type, at
     if (!ac || muted) return;
     const t = ac.currentTime + (o.at || 0), s = ac.createOscillator(), g = ac.createGain();
@@ -40,8 +40,6 @@ const SND = (() => {
     bump(){ tone({ f: 140, to: 70, d: 0.14, v: 0.5 }); hiss({ f: 800, to: 200, d: 0.1, v: 0.3 }); },
     throwing(){ hiss({ f: 900, to: 2400, d: 0.2, v: 0.14, type: 'bandpass', q: 2 }); },
     blast(){ hiss({ f: 3200, to: 70, d: 1.1, v: 1.1 }); tone({ f: 110, to: 24, d: 0.8, v: 1.1 }); hiss({ f: 500, to: 90, d: 1.6, v: 0.3, at: 0.1 }); },
-    take(){ [660, 880, 1320].forEach((f, i) => tone({ f, d: 0.16, v: 0.17, at: i * 0.07, type: 'triangle' })); },
-    taken(){ [520, 390, 290].forEach((f, i) => tone({ f, d: 0.18, v: 0.17, at: i * 0.08, type: 'triangle' })); },
     down(){ tone({ f: 200, to: 38, d: 0.7, v: 0.6, type: 'triangle' }); hiss({ f: 500, to: 120, d: 0.35, v: 0.4, at: 0.35 }); },
     tap(){ tone({ f: 620, to: 740, d: 0.045, v: 0.1, type: 'triangle' }); },
     add(){ tone({ f: 480, to: 620, d: 0.06, v: 0.12, type: 'triangle' }); hiss({ f: 2400, d: 0.03, v: 0.07 }); },
@@ -58,7 +56,7 @@ const SND = (() => {
   };
   return {
     init, names: Object.keys(FX),
-    play(name){ if (FX[name]) try { FX[name](); } catch (e) {} },
+    play(name, v){ loud = v || 1; if (FX[name]) try { FX[name](); } catch (e) {} loud = 1; },    // v: громкость, репетиция плана играет тише боя
     hush(on){ if (wind && ac) wind.gain.setTargetAtTime(on ? 0.005 : 0.018, ac.currentTime, 0.3); },
     mute(on){ muted = on; if (master && ac) master.gain.setTargetAtTime(on ? 0 : 0.9, ac.currentTime, 0.02); },
   };

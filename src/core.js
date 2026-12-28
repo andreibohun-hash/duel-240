@@ -5,7 +5,7 @@
 const CFG = {
   AP: 40,             // очков действия на ход у каждого; одно очко = один такт розыгрыша
   TICKS: 40,          // длина хода в тактах (в исходнике 10 × 4)
-  HP: 100,            // здоровье бойца
+  HP: 160,            // здоровье бойца
   RANGE: 9,           // дальность карабина в гексах, включительно
   DAMAGE: 40,         // базовый урон карабина; прицельный наносит его целиком
   QUICK_RATE: 70,     // быстрый выстрел, % от базового урона
@@ -19,8 +19,7 @@ const CFG = {
   NADE_CENTER: 60,    // урон в центре взрыва
   NADE_NEAR: 35,      // урон на соседних гексах
   MAX_TURNS: 12,      // после этого хода победу решает здоровье
-  COST: { move: 8, run: 5, quick: 12, aim: 20, burst: 16, nade: 20, take: 12, wait: 1, toggleRun: 1, crouch: 2 },
-                      // take в исходнике 4: быстрее любого выстрела, рывок к кейсу нечем было наказать
+  COST: { move: 8, run: 5, quick: 12, aim: 20, burst: 16, nade: 20, wait: 1, toggleRun: 1, crouch: 2 },
   TURN_MS: 45000,     // время на план
   FIRST_MS: 90000,    // время на план первого хода
   TICK_MS: 135,       // длительность такта на экране
@@ -30,33 +29,33 @@ const CFG = {
 
 const FLOOR = 0, WALL = 1, LOW = 2;
 
-// Арены: нижняя половина и средний ряд глазами хоста, верх достраивается поворотом на 180°.
-// . пол, # высокая стена, = низкий блок, $ кейс, @ старт, E выход. Чётные ряды по 9 гексов, нечётные по 8.
+// Арены: средний ряд и нижняя половина глазами хоста, верх достраивается поворотом на 180°.
+// . пол, # высокая стена, = низкий блок, @ старт, пробел — за краем поля (форма у всех арен одна).
 const ARENAS = [
   { name: 'Седьмая платформа', rows: [
-    '#...$...#',
-    '..#..#..',
-    '.=.....=.',
-    '.#.##...',
-    '......=..',
-    '..#...#.',
-    'E.=.@....'] },
+    ' ..#.#.. ',
+    ' ...... ',
+    ' .#..=.. ',
+    ' ..##.. ',
+    '  ....#. ',
+    '  .@.=. ',
+    '         '] },
   { name: 'Диспетчерская', rows: [
-    '..#.$.#..',
-    '.......#',
-    '..##.....',
-    '=....##.',
-    '...#.....',
-    '.#...=..',
-    '....@.#.E'] },
+    ' .#.=.#. ',
+    ' ...... ',
+    ' #.=.#.. ',
+    ' ...#.. ',
+    '  .#...= ',
+    '  .@.#. ',
+    '         '] },
   { name: 'Ремзона', rows: [
-    '.=..$..=.',
-    '.##..##.',
-    '.........',
-    '#..##..=',
-    '..=....#.',
-    '....#...',
-    '.E..@..=.'] },
+    ' .=.#.=. ',
+    ' ...... ',
+    ' .##..#. ',
+    ' ...=.. ',
+    '  .#..#. ',
+    '  .@... ',
+    '         '] },
 ];
 const W = 9, H = 13;
 
@@ -74,12 +73,14 @@ function mulberry32(seed){
 // --- гексы: odd-r, острый верх, индекс = ряд × ширина + колонка (как в C#) ---
 const rowOf = (c) => Math.floor(c / W), colOf = (c) => c % W;
 const inside = (c) => Number.isInteger(c) && c >= 0 && c < W * H;
-const isVoid = (c) => (rowOf(c) & 1) === 1 && colOf(c) === W - 1;   // правый гекс нечётного ряда: пары по симметрии у него нет
+const turned = (c) => (H - 1 - rowOf(c)) * W + (rowOf(c) & 1 ? W - 2 : W - 1) - colOf(c);
+const OUT = new Set();                                               // клетки за краем поля: углы срезаны, чтобы повёрнутое поле влезло в экран
+for (let r = 1; r < H; r += 2) OUT.add(r * W + W - 1);     // правый гекс нечётного ряда: пары по симметрии у него нет
+ARENAS[0].rows.forEach((line, k) => { for (let q = 0; q < line.length; q++) if (line[q] === ' '){ const c = (6 + k) * W + q; OUT.add(c); OUT.add(turned(c)); } });
+const isVoid = (c) => OUT.has(c);
 const hx = (c) => 2 * colOf(c) + (rowOf(c) & 1);                     // удвоенная горизонталь: центры гексов в целых числах
 function mirrorCell(c){
-  if (!inside(c) || isVoid(c)) return -1;
-  const r = rowOf(c);
-  return (H - 1 - r) * W + (r & 1 ? W - 2 : W - 1) - colOf(c);
+  return inside(c) && !isVoid(c) ? turned(c) : -1;
 }
 function dist(a, b){
   if (!inside(a) || !inside(b)) return 9999;
@@ -132,22 +133,21 @@ const clear = (map, a, b, crouched) =>
 function buildMap(index){
   const A = ARENAS[((index % ARENAS.length) + ARENAS.length) % ARENAS.length];
   const cells = new Array(W * H).fill(LOW);         // закрытые гексы — LOW: пройти нельзя, огню не мешают
-  const map = { arena: ARENAS.indexOf(A), name: A.name, cells, caseAt: -1, exits: [-1, -1], starts: [-1, -1] };
+  const map = { arena: ARENAS.indexOf(A), name: A.name, cells, starts: [-1, -1] };
   A.rows.forEach((line, k) => {
     const r = 6 + k;
     for (let q = 0; q < line.length; q++){
       const c = r * W + q, t = line[q], m = mirrorCell(c);
+      if (t === ' ') continue;
       cells[c] = cells[m] = t === '#' ? WALL : t === '=' ? LOW : FLOOR;
-      if (t === '$') map.caseAt = c;
       if (t === '@') map.starts = [c, m];
-      if (t === 'E') map.exits = [c, m];
     }
   });
   return map;
 }
 function newFight(arena){
   const map = buildMap(arena || 0);
-  const unit = (id) => ({ id, cell: map.starts[id], hp: CFG.HP, nades: CFG.NADES, hasCase: false, crouched: false, running: false });
+  const unit = (id) => ({ id, cell: map.starts[id], hp: CFG.HP, nades: CFG.NADES, crouched: false, running: false });
   return { map, units: [unit(0), unit(1)], turn: 1 };
 }
 const copyMap = (m) => ({ ...m, cells: m.cells.slice() });
@@ -168,7 +168,6 @@ function cost(map, u, o){
     case 'burst': return u.running || rounds(o) < 2 || rounds(o) > 6 ? 0 : C.burst + (rounds(o) - CFG.BURST) * 4;
     case 'quick': return C.quick;
     case 'nade': return C.nade;
-    case 'take': return C.take;
   }
   return 0;
 }
@@ -188,7 +187,6 @@ function check(fight, map, u, o, price){
     return dist(u.cell, cell) > CFG.RANGE ? 'Слишком далеко: карабин бьёт на ' + CFG.RANGE : '';
   }
   if (o.k === 'nade') return checkNade(map, u, o.cell);
-  if (o.k === 'take') return checkTake(map, u, o.cell);
   return '';
 }
 function checkNade(map, u, to){
@@ -197,15 +195,11 @@ function checkNade(map, u, to){
   if (dist(u.cell, to) > CFG.NADE_RANGE) return 'Слишком далеко: граната летит на ' + CFG.NADE_RANGE;
   return firstCover(map.cells, u.cell, to, false, true) < 0 ? '' : 'На пути гранаты стена';
 }
-function checkTake(map, u, cell){
-  if (dist(u.cell, cell) > 1) return 'Подойди к кейсу вплотную';
-  return map.caseAt === cell && !u.hasCase ? '' : 'Кейса здесь нет';
-}
 
 // Проход по плану без соперника: призрак, расход и расписание приказов по тактам.
 function compile(fight, plan, id){
   const ghost = { ...fight.units[id] };
-  let map = fight.map, spent = 0, problem = '';
+  const map = fight.map; let spent = 0, problem = '';
   const items = [];
   if (!alive(ghost)) return { ghost, spent, problem: 'Боец недоступен', items, map };
   for (const o of plan || []){
@@ -217,7 +211,6 @@ function compile(fight, plan, id){
     spent += price;
     if (o.k === 'move') ghost.cell = o.cell;
     else if (o.k === 'nade') ghost.nades--;
-    else if (o.k === 'take'){ map = copyMap(map); map.caseAt = -1; ghost.hasCase = true; }
     else if (o.k === 'run'){ ghost.crouched = false; ghost.running = !ghost.running; }
     else if (o.k === 'crouch'){ ghost.running = false; ghost.crouched = !ghost.crouched; }
   }
@@ -232,7 +225,7 @@ function shotRate(u, o, index){
 }
 
 // Розыгрыш хода. plans[0] — хост, plans[1] — гость. Аргументы не меняются.
-// Порядок внутри такта: движение, предметы и стойка, выстрелы и броски, общий урон, исход.
+// Порядок внутри такта: движение, стойка, выстрелы и броски, общий урон, исход.
 function resolve(fight, plans){
   const after = copyFight(fight), events = [], units = after.units, map = after.map;
   after.turn++;
@@ -283,18 +276,11 @@ function resolve(fight, plans){
         if (s.blocked !== null){ stopped[s.u.id] = true; log(s.u, 'block', s.o.cell, s.blocked); }
         else { log(s.u, 'move', s.o.cell, s.u.running ? 'Бег' : 'Шаг'); s.u.cell = s.o.cell; }
       }
-      // 2. Предметы и стойка. Одновременный захват кейса не достаётся никому.
-      const takes = acts.filter(s => alive(s.u) && s.o.k === 'take');
-      for (const s of takes) s.blocked = checkTake(map, s.u, s.o.cell);
-      if (takes.length === 2 && takes[0].blocked === '' && takes[1].blocked === '' && takes[0].o.cell === takes[1].o.cell)
-        takes[0].blocked = takes[1].blocked = 'Оба потянулись за кейсом';
+      // 2. Стойка.
       for (const s of acts){
         const u = s.u, k = s.o.k;
         if (!alive(u)) continue;
-        if (k === 'take'){
-          if (s.blocked){ log(u, 'block', s.o.cell, s.blocked); continue; }
-          log(u, 'take', s.o.cell, 'Кейс подобран', null, 1); map.caseAt = -1; u.hasCase = true;
-        } else if (k === 'wait') log(u, 'wait', u.cell, 'Ожидание');
+        if (k === 'wait') log(u, 'wait', u.cell, 'Ожидание');
         else if (k === 'run'){
           if (u.crouched) log(u, 'crouch', u.cell, 'Встал');
           u.crouched = false; u.running = !u.running;
@@ -317,9 +303,7 @@ function resolve(fight, plans){
           if (alive(u)) continue;
           const h = hits.find(x => x.target === u.id);
           if (!h) continue;
-          let text = 'Боец повержен';
-          if (u.hasCase){ u.hasCase = false; map.caseAt = u.cell; text = 'Боец выронил кейс'; }
-          log(units[h.u], 'down', u.cell, text, u, 0, h.from);
+          log(units[h.u], 'down', u.cell, 'Боец повержен', u, 0, h.from);
         }
         hits = [];
       }
@@ -353,7 +337,6 @@ function resolve(fight, plans){
 // null — бой идёт, 0 или 1 — победитель, 'draw' — оба погибли.
 function outcome(f){
   const [a, b] = f.units;
-  for (const u of f.units) if (alive(u) && u.hasCase && u.cell === f.map.exits[u.id]) return u.id;
   if (!alive(a)) return alive(b) ? 1 : 'draw';
   return alive(b) ? null : 0;
 }
@@ -404,11 +387,6 @@ function explain(fight, res, me){
   const sum = (id) => ev.reduce((s, e) => s + (e.k === 'hit' && e.target === id ? e.amount : 0), 0);
   const bump = ev.find(e => e.k === 'block' && e.text === 'Столкновение' && e.u === me);
   if (bump) out.push({ tone: 'warn', text: `Столкнулись на такте ${bump.t}: оба остались на местах.` });
-  const tug = ev.find(e => e.k === 'block' && e.text === 'Оба потянулись за кейсом');
-  if (tug) out.push({ tone: 'warn', text: 'Оба потянулись за кейсом, он остался лежать.' });
-  const took = ev.find(e => e.k === 'take');
-  if (took) out.push(took.u === me ? { tone: 'good', text: 'Кейс у тебя. Неси к своему выходу.' } : { tone: 'bad', text: 'Кейс у него. Не дай донести до выхода.' });
-
   const wide = ev.find(e => e.u === me && (e.k === 'miss' || (e.k === 'block' && e.text === 'Пуля ушла в стену')));
   if (wide){
     const m = lastMove(foe, wide.t);
@@ -436,40 +414,31 @@ function explain(fight, res, me){
 // --- бот ---
 // Не видит план игрока: на входе только бой. Строит правдоподобные планы за обоих, отбирает сильные
 // планы соперника и выбирает свой, который лучше других отвечает на них в среднем.
+// want — на каком расстоянии в шагах хочет драться, goal — насколько сильно туда рвётся.
 const STYLES = {
-  runner:  { name: 'Курьер',  goal: 4.5, hurt: 1.0, lead: 0.2 },   // рвётся к кейсу
-  hunter:  { name: 'Стрелок', goal: 1.6, hurt: 1.25, lead: 0.2 },  // держит дистанцию и бьёт
-  trapper: { name: 'Ловец',   goal: 2.6, hurt: 1.1, lead: 0.42 },   // простреливает проходы на упреждение
+  runner:  { name: 'Штурмовик', want: 2, goal: 2.6, hurt: 1.0, lead: 0.2 },   // лезет вплотную
+  hunter:  { name: 'Стрелок',   want: 5, goal: 1.6, hurt: 1.25, lead: 0.2 },  // держит дистанцию и бьёт
+  trapper: { name: 'Ловец',     want: 4, goal: 1.8, hurt: 1.1, lead: 0.42 },  // простреливает проходы на упреждение
 };
 const SKILLS = [
   { name: 'Лёгкий',  mine: 20, his: 10, keep: 3,  noise: 34, spread: 14 },
   { name: 'Обычный', mine: 130, his: 60, keep: 12, noise: 5, spread: 7 },
   { name: 'Злой',    mine: 320, his: 130, keep: 26, noise: 1, spread: 4 },
 ];
-function fields(fight){
-  const cells = fight.map.cells, goal = fight.map.caseAt;
-  return { toCase: goal >= 0 ? flood(cells, goal, -1) : null, toExit: [flood(cells, fight.map.exits[0], -1), flood(cells, fight.map.exits[1], -1)] };
-}
+// Расстояния в шагах до места, где каждый стоял в начале хода.
+const fields = (fight) => fight.units.map(u => flood(fight.map.cells, u.cell, -1));
 function scoreFor(f, id, F, S){
   const v = judge(f), me = f.units[id], foe = f.units[1 - id];
   if (v === id) return 1000;
   if (v === 1 - id) return -1000;
-  if (v === 'draw') return -120;
-  let s = (me.hp - foe.hp) * S.hurt + me.nades * 8 - foe.nades * 8;
-  const carry = (d) => 34 + Math.max(0, 12 - d) * 7;
-  if (me.hasCase) s += carry(F.toExit[id][me.cell]);
-  else if (foe.hasCase) s -= carry(F.toExit[1 - id][foe.cell]) + Math.min(14, dist(me.cell, f.map.exits[1 - id])) * 2;
-  else {
-    const to = F.toCase && f.map.caseAt >= 0 ? F.toCase : null;
-    const mine = to ? to[me.cell] : dist(me.cell, f.map.caseAt), his = to ? to[foe.cell] : dist(foe.cell, f.map.caseAt);
-    s += (Math.min(his, 12) - Math.min(mine, 12)) * S.goal;
-  }
-  return s;
+  if (v === 'draw') return -450;
+  const press = (me.hp < foe.hp ? 1.7 : 1) * (1 + f.turn / 10);   // проигрывающему ждать нельзя, и к концу боя тянет сойтись
+  return (me.hp - foe.hp) * S.hurt + (me.nades - foe.nades) * 8 - Math.max(0, Math.min(16, F[1 - id][me.cell]) - S.want) * S.goal * press;
 }
-// Случайный, но осмысленный план: подойти, выстрелить (по бойцу или в клетку), уйти; взять кейс; нести к выходу.
+// Случайный, но осмысленный план: выйти на линию огня или подойти, выстрелить (по бойцу или в клетку), уйти.
 function draftPlan(fight, id, rnd, F, S){
   const me = fight.units[id], foe = fight.units[1 - id], map = fight.map, plan = [];
-  let at = me.cell, left = CFG.AP, carrying = me.hasCase, nades = me.nades;
+  let at = me.cell, left = CFG.AP, nades = me.nades;
   const pick = (list) => list[Math.floor(rnd() * list.length)];
   const add = (o, price) => { if (price > left) return false; plan.push(o); left -= price; return true; };
   const walk = (to, limit) => {
@@ -479,30 +448,26 @@ function draftPlan(fight, id, rnd, F, S){
   };
   const near = (from, r) => { const d = flood(map.cells, from, foe.cell), l = []; for (let c = 0; c < d.length; c++) if (d[c] <= r) l.push(c); return l; };
   const guess = () => {                      // куда соперник, скорее всего, наступит
-    const goal = foe.hasCase ? map.exits[1 - id] : map.caseAt >= 0 ? map.caseAt : at;
-    const way = path(fight, 1 - id, foe.cell, goal);
-    if (way.length && rnd() < 0.6) return way[Math.min(way.length - 1, Math.floor(rnd() * 4))];
-    return rnd() < 0.4 ? foe.cell : pick(NEAR[foe.cell].filter(c => walkable(map.cells[c]) && !isVoid(c)).concat(foe.cell));
+    const way = path(fight, 1 - id, foe.cell, at);
+    if (way.length && rnd() < 0.4) return way[Math.min(way.length - 1, Math.floor(rnd() * 3))];
+    return rnd() < 0.3 ? foe.cell : pick(NEAR[foe.cell].filter(c => walkable(map.cells[c])).concat(foe.cell));
   };
   const fire = () => {
     const r = rnd();
-    if (nades > 0 && r < 0.12){
+    if (nades > 0 && r < 0.14){
       const to = rnd() < 0.5 ? foe.cell : guess();
       if (checkNade(map, { ...me, cell: at, nades }, to) === '' && dist(at, to) > 1 && add({ k: 'nade', cell: to }, CFG.COST.nade)){ nades--; return; }
     }
     const k = r < 0.5 ? 'aim' : r < 0.75 ? 'burst' : 'quick';
     const lead = rnd() < S.lead, to = lead ? guess() : foe.cell;
-    if (to === at || dist(at, to) > CFG.RANGE) return;
+    if (to === at || dist(at, to) > CFG.RANGE || (!clear(map, at, to, false) && rnd() < 0.75)) return;   // в стену стреляют редко: вдруг он выйдет
     if (lead) add({ k, cell: to, lock: 'cell' }, CFG.COST[k]); else add({ k, target: 1 - id, lock: 'unit' }, CFG.COST[k]);
   };
-  const mode = rnd();
-  if (carrying && mode < 0.7){ if (rnd() < 0.3) fire(); walk(map.exits[id], 9); if (rnd() < 0.5) fire(); }
-  else if (!carrying && map.caseAt >= 0 && mode < 0.4){
-    const goal = map.caseAt, spots = NEAR[goal].filter(c => walkable(map.cells[c]) && c !== foe.cell).concat(goal);
-    if (rnd() < 0.25) fire();
-    if (dist(at, goal) > 1) walk(pick(spots), 9);
-    if (dist(at, goal) <= 1 && add({ k: 'take', cell: goal }, CFG.COST.take)){ carrying = true; walk(map.exits[id], 9); }
-    else fire();
+  if (rnd() < 0.4){                          // выйти туда, откуда соперник виден, или хотя бы ближе к нему
+    const steps = near(at, 4), seen = steps.filter(c => dist(c, foe.cell) <= CFG.RANGE && clear(map, c, foe.cell, false));
+    if (rnd() < 0.2) fire();
+    if (seen.length && rnd() < 0.7) walk(pick(seen), 4); else walk(foe.cell === at ? at : pick(NEAR[foe.cell].filter(c => walkable(map.cells[c])).concat(at)), 1 + Math.floor(rnd() * 5));
+    fire(); if (rnd() < 0.5) fire();
   } else {
     const home = at;
     if (rnd() < 0.35) for (let n = Math.floor(rnd() * 3) * 4; n > 0; n--) add({ k: 'wait' }, 1);
@@ -537,5 +502,5 @@ function botPlan(fight, id, opt){
 }
 
 const CORE = { CFG, ARENAS, W, H, FLOOR, WALL, LOW, STYLES, SKILLS, mulberry32, rowOf, colOf, hx, inside, isVoid, mirrorCell, dist, neighbors,
-  firstCover, clear, newFight, copyFight, alive, isShot, rounds, walkable, cost, check, checkNade, checkTake, compile, resolve, outcome, judge, flood, path, explain, draftPlan, fields, botPlan };
+  firstCover, clear, newFight, copyFight, alive, isShot, rounds, walkable, cost, check, checkNade, compile, resolve, outcome, judge, flood, path, explain, draftPlan, fields, botPlan };
 /* КОНЕЦ ЯДРА */

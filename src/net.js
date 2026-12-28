@@ -40,8 +40,8 @@ function sha(text){
 }
 
 // --- бой по журналу планов ---
-const digest = (f) => sha(JSON.stringify([f.turn, f.units.map((u) => [u.cell, u.hp, u.nades, u.hasCase]), f.map.caseAt, f.map.cells.join('')])).slice(0, 12);
-const KINDS = ['move', 'quick', 'aim', 'burst', 'nade', 'take', 'wait'];
+const digest = (f) => sha(JSON.stringify([f.turn, f.units.map((u) => [u.cell, u.hp, u.nades]), f.map.cells.join('')])).slice(0, 12);
+const KINDS = ['move', 'quick', 'aim', 'burst', 'nade', 'wait'];
 // Чужой план проверяется до расчёта: только известные приказы, в пределах ОД. Негодный превращается в пустой у обоих одинаково.
 function legal(fight, plan, id){
   if (!Array.isArray(plan) || plan.length > CFG.AP) return []; const out = [];

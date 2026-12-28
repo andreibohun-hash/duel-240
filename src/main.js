@@ -22,6 +22,12 @@ const HOW = `
   <div class="how"><svg viewBox="0 0 64 52"><path d="M4 40h22m0 0-7-6m7 6-7 6" stroke="#26d3bf" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M60 12H38m0 0 7-6m-7 6 7 6" stroke="#ff5b45" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="32" cy="26" r="6" fill="#ffbd33"/></svg><div><b>Ходите одновременно</b><span>Оба втайне тратят 40 ОД. Потом планы разыгрываются разом, такт за тактом.</span></div></div>
   <div class="how"><svg viewBox="0 0 64 52"><path d="M44 8 58 16v17L44 41 30 33V16z" fill="none" stroke="#ffbd33" stroke-width="4"/><path d="M2 46 38 27" stroke="#ffbd33" stroke-width="4" stroke-dasharray="7 5"/><circle cx="44" cy="24" r="4" fill="#ff5b45"/></svg><div><b>Стреляй за ним или в клетку</b><span>Тап по сопернику следит за ним. Тап по клетке ловит того, кто туда зайдёт.</span></div></div>
   <div class="how"><svg viewBox="0 0 64 52"><rect x="8" y="18" width="30" height="22" rx="4" fill="#ffbd33"/><path d="M17 18v-6h12v6" stroke="#ffbd33" stroke-width="4" fill="none"/><path d="M44 29h14m0 0-6-6m6 6-6 6" stroke="#26d3bf" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Убей или вынеси кейс</b><span>Кейс лежит в центре. Донеси его до своего бирюзового выхода.</span></div></div>`;
+const hexIcon = (fill, more) => `<svg viewBox="0 0 30 30"><path d="M15 1 27.5 8v14L15 29 2.5 22V8z" fill="${fill}"/>${more || ''}</svg>`;
+const LEGEND = `<div class="legend">${hexIcon('#6c8796', '<path d="M2.5 15v7L15 29l12.5-7v-7L15 22z" fill="#34454f"/>')}<span><b>Стена.</b> Не пройти и не прострелить</span>
+  ${hexIcon('#c4bba7', '<path d="M15 6 23 10.5v9L15 24l-8-4.5v-9z" fill="#5f9440"/>')}<span><b>Клумба.</b> Не пройти, но пули летят поверх</span>
+  ${hexIcon('#5fc9bc', '<circle cx="15" cy="15" r="3" fill="#fff"/>')}<span><b>Сюда дойдёшь,</b> и он тебя сейчас не видит</span>
+  ${hexIcon('#b5cfc6', '<circle cx="15" cy="15" r="4" fill="#f0402c"/>')}<span><b>Сюда дойдёшь,</b> но он это место простреливает</span></div>`;
+const soundBtn = () => `<button class="quiet" data-act="mute">${icon(G.save.muted ? 'mute' : 'sound')}${G.save.muted ? 'Звук: выкл' : 'Звук: вкл'}</button>`;
 function goto(name, data){
   G.screen = name; log('screen', name); awake(); const ov = $('overlay'), card = $('card'), fr = $('frame');
   fr.classList.toggle('menu', !G.fight || G.phase === 'menu'); ov.className = name === 'game' ? '' : 'on' + (['help', 'pause', 'join', 'host', 'full', 'old', 'fail'].includes(name) ? ' dim' : '');
@@ -30,9 +36,9 @@ function goto(name, data){
     <button class="primary" data-act="host">Создать бой с другом</button><button data-act="join">Войти по коду</button><hr>
     <button data-act="bot">Бой с ботом</button>
     <div class="seg">${CORE.SKILLS.map((s, i) => `<button data-act="skill" data-v="${i}" class="${i === G.save.skill ? 'on' : ''}">${s.name}</button>`).join('')}</div>
-    <button class="quiet" data-act="help">Как играть</button>`;
-  else if (name === 'help') card.innerHTML = `<h2>Как играть</h2>${HOW}<button class="primary" data-act="back">Понятно</button>`;
-  else if (name === 'pause') card.innerHTML = `<h2>${G.mode === 'net' ? 'Бой идёт' : 'Пауза'}</h2>${G.mode === 'net' ? '<p>Таймер не останавливается.</p>' : ''}<button class="primary" data-act="back">Вернуться в бой</button><button data-act="help">Как играть</button>${G.mode === 'bot' ? '<button data-act="again">Начать заново</button>' : ''}<button class="quiet" data-act="leave">Выйти в меню</button>`;
+    <div class="row"><button class="quiet" data-act="help">Как играть</button>${soundBtn()}</div>`;
+  else if (name === 'help') card.innerHTML = `<h2>Как играть</h2>${HOW}${LEGEND}<button class="primary" data-act="back">Понятно</button>`;
+  else if (name === 'pause') card.innerHTML = `<h2>${G.mode === 'net' ? 'Бой идёт' : 'Пауза'}</h2>${G.mode === 'net' ? '<p>Таймер не останавливается.</p>' : ''}<button class="primary" data-act="back">Вернуться в бой</button><button data-act="help">Как играть</button>${G.mode === 'bot' ? '<button data-act="again">Начать заново</button>' : ''}<div class="row">${soundBtn()}<button class="quiet" data-act="leave">Выйти в меню</button></div>`;
   else if (name === 'host') card.innerHTML = `<h2>Комната открыта</h2><p>Отправь ссылку сопернику и вернись сюда. Бой начнётся, как только он войдёт.</p><div class="code-big">${data.code}</div><button class="primary" data-act="share">Отправить ссылку</button><p class="dots">Ждём соперника</p>${HOW}<button class="quiet" data-act="leave">Закрыть комнату</button>`;
   else if (name === 'join') card.innerHTML = `<h2>${data && data.busy ? 'Подключаемся' : 'Войти по коду'}</h2>${data && data.busy ? `<div class="code-big">${esc(data.code)}</div><p class="${data.lost ? 'warn' : 'dots'}">${data.lost ? 'Хозяин комнаты пока не в игре. Попроси вернуться на страницу: бой начнётся сам. Если не помогло, проверь код.' : 'Соединяем с соперником'}</p>${HOW}` : '<input class="code" id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC234" aria-label="Код комнаты"><button class="primary" data-act="enter">Подключиться</button>'}<button class="quiet" data-act="leave">Назад</button>`;
   else if (name === 'full') card.innerHTML = '<h2>В комнате уже двое</h2><p>Попроси новую ссылку или создай свой бой.</p><button class="primary" data-act="host">Создать бой</button><button class="quiet" data-act="leave">В меню</button>';
@@ -50,13 +56,13 @@ $('card').addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]'); if (!b) return; const act = b.dataset.act; SND.init(); snd('tap'); log('input', 'button', act);
   if (act === 'bot') startBot(); else if (act === 'skill'){ G.save.skill = +b.dataset.v; save(); goto('menu'); }
   else if (act === 'help') { G.backTo = G.screen; goto('help'); } else if (act === 'back') goto(G.screen === 'help' && G.backTo !== 'pause' && !inFight() ? 'menu' : 'game');
-  else if (act === 'again') startBot(); else if (act === 'rematch') rematch(); else if (act === 'endreplay'){ goto('game'); replay(true); }
+  else if (act === 'mute'){ G.save.muted = !G.save.muted; SND.mute(G.save.muted); save(); goto(G.screen); } else if (act === 'again') startBot(); else if (act === 'rematch') rematch(); else if (act === 'endreplay'){ goto('game'); replay(true); }
   else if (act === 'leave') leave(); else if (act === 'host') hostRoom(); else if (act === 'join'){ goto('join'); setTimeout(() => $('code') && $('code').focus(), 60); }
   else if (act === 'enter') joinRoom($('code').value); else if (act === 'share') share(); else if (act === 'reload') location.reload();
 });
 $('card').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'code') joinRoom(e.target.value); e.stopPropagation(); });
 const inFight = () => ['plan', 'wait', 'play'].includes(G.phase);
-let toastAt = 0; function toast(t){ $('toast').textContent = t; $('toast').classList.add('on'); toastAt = now() + 1900; }
+let toastAt = 0; function toast(t){ $('toast').textContent = t; $('toast').classList.add('on'); $('frame').classList.add('toasting'); toastAt = now() + 1900; }
 let bannerAt = 0; function banner(t, c){ const b = $('banner'); b.classList.remove('on'); void b.offsetWidth; b.textContent = t; b.style.color = c || '#fff'; b.classList.add('on'); bannerAt = now() + 1000; }
 function note(list, cls){ const n = $('note'); n.className = cls || (list && list.length ? list[0].tone : 'none'); $('note-t').innerHTML = (list || []).map(x => x.text).join(' '); $('b-replay').style.display = G.last && G.phase === 'plan' ? '' : 'none'; }
 
@@ -83,7 +89,7 @@ function hint(){
   if (!teach){ note(G.last ? G.last.why : [], G.last ? undefined : 'none'); return; }
   const c = comp(), f = G.fight.units[foe()], d = CORE.dist(c.ghost.cell, f.cell), shot = G.plan.some(o => CORE.isShot(o.k) || o.k === 'nade'); let t;
   if (G.last && !G.plan.length){ note(G.last.why); return; }
-  if (!G.plan.length) t = '<b>Коснись светлой клетки</b>, чтобы пойти. Кейс в центре, соперник сверху.';
+  if (!G.plan.length) t = '<b>Коснись бирюзовой клетки</b>, чтобы пойти. Красная точка: там он тебя видит.';
   else if (!shot && d <= CFG.RANGE && CFG.AP - c.spent >= CFG.COST.quick) t = 'Теперь <b>коснись соперника</b>: выстрелишь с новой точки. Или веди путь дальше.';
   else if (shot) t = CFG.AP - c.spent >= CFG.COST.move ? 'Остались ОД: <b>отойди за стену</b>, чтобы не поймать ответ.' : 'План готов. Жми <b>«Готов»</b>.';
   else t = d > CFG.RANGE ? `До него ${d}, карабин бьёт на ${CFG.RANGE}. Займи место и жми <b>«Готов»</b>.` : 'Жми <b>«Готов»</b>: ходы пойдут одновременно.';
@@ -160,7 +166,7 @@ function push(list, quiet){ G.bundle++; const before = G.plan.slice(); for (cons
 function deny(t){ toast(t); snd('deny'); buzz(25); }
 function walkTo(cell){
   const c = comp(), way = CORE.path(G.fight, G.me, c.ghost.cell, cell), can = Math.floor((CFG.AP - c.spent) / CFG.COST.move);
-  if (cell === c.ghost.cell) return; if (!way.length){ deny(cell === G.fight.units[foe()].cell ? 'Там соперник' : 'Сюда не пройти'); return; }
+  if (cell === c.ghost.cell) return; if (!way.length){ const t = G.fight.map.cells[cell]; deny(cell === G.fight.units[foe()].cell ? 'Там соперник' : t === CORE.WALL ? 'Стена: не пройти и не прострелить' : t === CORE.LOW ? 'Клумба: не пройти, но стрелять через неё можно' : 'Сюда не пройти'); return; }
   if (!can){ deny('На шаг не хватает ОД'); return; } if (way.length > can) toast(`Хватило на ${can} из ${way.length}`); push(way.slice(0, can).map(q => ({ k: 'move', cell: q })));
 }
 function goCase(){
@@ -178,48 +184,52 @@ function tapField(x, y){
 function segDist(x, y, a, b){ const dx = b.x - a.x, dy = b.y - a.y, k = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - a.x - dx * k, y - a.y - dy * k); }
 function undo(){ if (G.phase !== 'plan' || !G.plan.length) return; const b = G.plan[G.plan.length - 1].b; while (G.plan.length && G.plan[G.plan.length - 1].b === b) G.plan.pop(); snd('undo'); log('input', 'undo'); refresh(); hint(); }
 function wait4(){ if (G.phase !== 'plan') return; const n = Math.min(4, left()); if (n) push(Array.from({ length: n }, () => ({ k: 'wait' }))); }
-function setTool(t){ if (G.phase !== 'plan') return; G.tool = G.tool === t ? null : t; snd('tap'); log('input', 'tool', G.tool || 'off'); refresh(); if (G.tool) note([{ text: t === 'nade' ? 'Выбери клетку для гранаты. <b>Взрыв задевает и тебя.</b>' : '<b>Соперник</b>: выстрел за ним. <b>Клетка</b>: поймаешь того, кто в неё зайдёт.' }], 'warn'); else hint(); }
+function setTool(t){ if (G.phase !== 'plan') return; G.tool = G.tool === t || t === 'move' ? null : t; snd('tap'); log('input', 'tool', G.tool || 'off'); refresh(); if (G.tool) note([{ text: t === 'nade' ? 'Выбери клетку для гранаты. <b>Взрыв задевает и тебя.</b>' : '<b>Соперник</b>: бьёт вслед за ним. <b>Клетка</b>: на упреждение. Число: такт, когда он там будет.' }], 'warn'); else hint(); }
 function flip(i){ const o = G.plan[i]; if (G.phase !== 'plan' || !o || !CORE.isShot(o.k)) return; const old = { ...o }; if (o.lock === 'unit'){ o.lock = 'cell'; o.cell = G.fight.units[foe()].cell; delete o.target; } else { o.lock = 'unit'; o.target = foe(); delete o.cell; } const p = comp().problem; if (p){ G.plan[i] = old; deny(p); } else { snd('lock'); toast(o.lock === 'unit' ? 'Выстрел следит за соперником' : 'Выстрел в клетку, где он стоит'); } refresh(); }
 
 // --- отрисовка панели ---
 const LABEL = { move: 'Шаг', quick: 'Быстрый', aim: 'Прицел', burst: 'Очередь', nade: 'Граната', take: 'Кейс', wait: 'Ждёт' };
+const SCALE = [10, 20, 30].map(n => `<i style="left:${n / CFG.TICKS * 100}%">${n}</i>`).join('');
 function chips(items, editable, upto){
-  const out = []; let i = 0; while (i < items.length){ const it = items[i]; let cost = it.cost, n = 1; if (it.o.k === 'wait') while (items[i + n] && items[i + n].o.k === 'wait'){ cost += items[i + n].cost; n++; }
+  const out = [SCALE]; let i = 0; while (i < items.length){ const it = items[i]; let cost = it.cost, n = 1; if (it.o.k === 'wait') while (items[i + n] && items[i + n].o.k === 'wait'){ cost += items[i + n].cost; n++; }
     if (upto === undefined || it.start <= upto){ const shot = CORE.isShot(it.o.k), cls = shot ? 'shot' : it.o.k, wide = cost >= (shot ? 16 : 12); out.push(`<button class="chip ${cls}" style="left:${it.start / CFG.TICKS * 100}%;width:calc(${cost / CFG.TICKS * 100}% - 2px)" data-i="${i}" ${editable && shot ? '' : 'tabindex="-1"'} aria-label="${LABEL[it.o.k]} ${cost} ОД">${icon(it.o.k)}${wide ? LABEL[it.o.k] : ''}${shot ? icon(it.o.lock === 'cell' ? 'cell' : 'unit', 'lock') : ''}</button>`); } i += n; }
   return out.join('');
 }
 let laneKey = '';
 function lanes(){
-  if (G.phase === 'play' && G.play){ const t = Math.floor(G.play.tick), P = G.play, key = [0, 1].map(i => P.items[i].filter(x => x.start <= t).length).join() + P.replay; if (key !== laneKey){ laneKey = key; $('tr-me').innerHTML = chips(P.items[G.me], false, P.replay ? undefined : t); $('tr-foe').innerHTML = chips(P.items[foe()], false, P.replay ? undefined : t); } const tr = $('tr-me'), k = Math.min(1, P.tick / CFG.TICKS); $('head').style.left = tr.offsetLeft + tr.offsetWidth * k + 'px'; return; }
-  laneKey = ''; $('tr-me').innerHTML = G.fight ? chips(comp().items, true) : '';
+  if (G.phase === 'play' && G.play){ const t = Math.floor(G.play.tick), P = G.play, key = [0, 1].map(i => P.items[i].filter(x => x.start <= t).length).join() + P.replay; if (key !== laneKey){ laneKey = key; $('ap').textContent = 'ТЫ'; $('tr-me').innerHTML = chips(P.items[G.me], false, P.replay ? undefined : t); $('tr-foe').innerHTML = chips(P.items[foe()], false, P.replay ? undefined : t); } const tr = $('tr-me'), k = Math.min(1, P.tick / CFG.TICKS); $('head').style.left = tr.offsetLeft + tr.offsetWidth * k + 'px'; return; }
+  laneKey = ''; if (!G.fight) return; const c = comp(), l = CFG.AP - c.spent; $('ap').innerHTML = `<b>${l}</b><small>ОД</small>`; $('ap').className = l ? '' : 'out'; $('tr-me').innerHTML = chips(c.items, true);
 }
 $('tr-me').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) flip(+b.dataset.i); });
 function hud(){
   if (!G.fight) return; const f = G.phase === 'play' || G.phase === 'end' ? G.last.fight : G.fight; for (const [k, id] of [['me', G.me], ['foe', foe()]]){ const h = G.hp[id], s = `scaleX(${h / CFG.HP})`; $(k + '-hp').textContent = h; $(k + '-bar').style.transform = s; $(k + '-lag').style.transform = s; $(k + '-case').classList.toggle('on', G.phase === 'play' && SCENE.show ? SCENE.show.carry[id] : G.fight.units[id].hasCase); }
-  $('turn').textContent = `ход ${Math.min(f.turn, CFG.MAX_TURNS)} из ${CFG.MAX_TURNS}`; $('mute-i').setAttribute('href', G.save.muted ? '#i-mute' : '#i-sound');
+  $('turn').textContent = `${Math.min(f.turn, CFG.MAX_TURNS)}/${CFG.MAX_TURNS}`;
 }
 function refresh(){
   if (!G.fight || G.phase === 'play') return; const c = comp(), l = CFG.AP - c.spent, foeU = G.fight.units[foe()], map = c.map, me = c.ghost, plan = G.phase === 'plan';
-  for (const b of $('tools').children){ const t = b.dataset.tool; b.classList.toggle('on', G.tool === t); b.disabled = !plan || l < CFG.COST[t] || (t === 'nade' && me.nades < 1); } $('nade-s').innerHTML = me.nades ? '<b>20</b> ОД · −60' : 'нет';
+  for (const b of $('tools').children){ const t = b.dataset.tool; b.classList.toggle('on', plan && (G.tool || 'move') === t); b.disabled = !plan || l < CFG.COST[t] || (t === 'nade' && me.nades < 1); } $('nade-s').textContent = me.nades ? CFG.COST.nade + ' ОД' : 'нет';
   $('b-undo').disabled = !plan || !G.plan.length; $('b-wait').disabled = !plan || !l; const r = $('b-ready'); r.className = plan ? (G.plan.length ? 'primary' : 'primary skip') : 'primary wait';
-  $('ready-t').textContent = plan ? (G.plan.length ? 'Готов' : 'Пропустить ход') : G.mode === 'net' ? 'Изменить' : 'Ходим'; $('ready-s').textContent = plan ? (l && G.plan.length ? `осталось ${l} ОД` : '') : G.mode === 'net' ? 'ждём соперника' : '';
+  $('ready-t').textContent = plan ? (G.plan.length ? 'Готов' : 'Пропустить ход') : G.mode === 'net' ? 'Изменить' : 'Ходим'; $('ready-s').textContent = plan ? '' : G.mode === 'net' ? 'ждём соперника' : '';
   $('frame').classList.toggle('foe-ready', !!(G.mode === 'net' && G.foeReady)); lanes(); hud();
   const o = { items: c.items, startCell: G.fight.units[G.me].cell, ghostCell: me.cell, foeCell: foeU.cell };
-  if (plan && !G.tool){ const d = CORE.flood(G.fight.map.cells, me.cell, foeU.cell), can = Math.floor(l / CFG.COST.move); o.reach = []; for (let q = 0; q < d.length; q++) if (d[q] > 0 && d[q] <= can) o.reach.push(q); }
+  if (plan && !G.tool){ const d = CORE.flood(G.fight.map.cells, me.cell, foeU.cell), can = Math.floor(l / CFG.COST.move); o.reach = []; o.seen = new Set(); for (let q = 0; q < CORE.W * CORE.H; q++) if (!CORE.isVoid(q) && CORE.dist(foeU.cell, q) <= CFG.RANGE && CORE.clear(map, foeU.cell, q, false)) o.seen.add(q); for (let q = 0; q < d.length; q++) if (d[q] > 0 && d[q] <= can) o.reach.push(q); }
   if (plan && G.tool){ const nade = G.tool === 'nade', R = nade ? CFG.NADE_RANGE : CFG.RANGE; o.range = { cell: me.cell, r: R }; o.sight = []; for (let q = 0; q < CORE.W * CORE.H; q++) if (!CORE.isVoid(q) && q !== me.cell && (nade ? CORE.checkNade(map, me, q) === '' : CORE.dist(me.cell, q) <= R && map.cells[q] !== CORE.WALL && CORE.clear(map, me.cell, q, false))) o.sight.push(q); }
+  o.foeAt = []; if (plan && G.tool){ const by = Math.min(CFG.TICKS, c.spent + CFG.COST[G.tool]), d = CORE.flood(G.fight.map.cells, foeU.cell, me.cell); for (const q of o.sight){ const at = d[q] * CFG.COST.move; if (d[q] > 0 && at <= by) o.foeAt.push({ cell: q, at }); } }
   SCENE.showPlan(o); G.view = { c, o };
 }
 
 // --- надписи поверх сцены ---
 const ov = $('ov'), cx = ov.getContext('2d'); if (!cx.roundRect) cx.roundRect = cx.rect; let vw = 390, vh = 844, vd = 1;
-function pill(x, y, t, bg, fg, s){ cx.font = `600 ${s || 14}px Duel, sans-serif`; const w = cx.measureText(t).width + 12, h = (s || 14) + 7; cx.fillStyle = bg; cx.beginPath(); cx.roundRect(x - w / 2, y - h / 2, w, h, 6); cx.fill(); cx.fillStyle = fg; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(t, x, y + 1); return w; }
+function pill(x, y, t, bg, fg, s){ cx.font = `600 ${s || 14}px Duel, sans-serif`; const w = cx.measureText(t).width + 12, h = (s || 14) + 7; x = Math.max(w / 2 + 3, Math.min(vw - w / 2 - 3, x)); cx.fillStyle = bg; cx.beginPath(); cx.roundRect(x - w / 2, y - h / 2, w, h, 6); cx.fill(); cx.fillStyle = fg; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(t, x, y + 1); return w; }
 function drawOverlay(t){
   cx.setTransform(vd, 0, 0, vd, 0, 0); cx.clearRect(0, 0, vw, vh); if (!G.fight || G.phase === 'menu') return;
-  for (const id of [foe(), G.me]){ if (G.hp[id] <= 0) continue; const p = SCENE.screen(SCENE.head(id)), w = 46; cx.fillStyle = '#081318d0'; cx.beginPath(); cx.roundRect(p.x - w / 2 - 2, p.y - 6, w + 4, 11, 4); cx.fill(); cx.fillStyle = id === G.me ? '#26d3bf' : '#ff5b45'; cx.fillRect(p.x - w / 2, p.y - 4, w * G.hp[id] / CFG.HP, 7); }
+  if (G.phase === 'play') for (const id of [foe(), G.me]){ if (G.hp[id] <= 0) continue; const p = SCENE.screen(SCENE.head(id)), w = 42; cx.fillStyle = '#0b171d'; cx.beginPath(); cx.roundRect(p.x - w / 2 - 2, p.y - 6, w + 4, 11, 4); cx.fill(); cx.fillStyle = id === G.me ? '#26d3bf' : '#ff5b45'; cx.fillRect(p.x - w / 2, p.y - 4, w * G.hp[id] / CFG.HP, 7); }
   if ((G.phase === 'plan' || G.phase === 'wait') && G.view){
     const { c, o } = G.view, foeC = o.foeCell, d = CORE.dist(o.ghostCell, foeC), open = CORE.clear(c.map, o.ghostCell, foeC, false), p = SCENE.screen(SCENE.head(foe()));
-    const high = p.y - 19 < 72; if (G.phase === 'plan') pill(high ? p.x - 58 : p.x, high ? p.y + 1 : p.y - 19, d > CFG.RANGE ? `далеко ${d}` : open ? `◎ ${d}` : `стена ${d}`, d > CFG.RANGE ? '#3b4d55' : open ? '#ffbd33' : '#5b4a3a', d <= CFG.RANGE && open ? '#2b1d02' : '#fff', 14);
-    const stack = {}; for (const it of c.items){ if (it.o.k === 'move'){ const q = SCENE.screen(SCENE.place(it.o.cell)); pill(q.x, q.y + 12, String(it.start + it.cost), '#0c4a44e6', '#dffff9', 12); } else if (CORE.isShot(it.o.k) || it.o.k === 'nade'){ const cell = it.o.lock === 'cell' || it.o.k === 'nade' ? it.o.cell : foeC, q = SCENE.screen(SCENE.place(cell)), n = stack[cell] = (stack[cell] || 0) + 1, wall = blockedBy(it); pill(q.x + 23, q.y + 9 - (n - 1) * 20, String(it.start + it.cost), wall >= 0 ? '#8d8f8a' : '#ffbd33', '#2b1d02', 13); if (wall >= 0){ const w = SCENE.screen(SCENE.place(wall, 0.7)); pill(w.x, w.y, '✕', '#d8321d', '#fff', 15); } } }
+    const high = p.y - 15 < topH + 12; if (G.phase === 'plan' && !G.tool) pill(high ? p.x - 56 : p.x, high ? Math.max(p.y + 6, topH + 15) : p.y - 15, d > CFG.RANGE ? `далеко ${d}` : open ? 'открыт' : 'за стеной', d > CFG.RANGE ? '#3b4d55' : open ? '#ffbd33' : '#5b4a3a', d <= CFG.RANGE && open ? '#2b1d02' : '#fff', 14);
+    const tag = (cell, t, bg, fg) => { const q = SCENE.screen(SCENE.place(cell)); pill(q.x, q.y + (q.y > vh / 2 ? -20 : 20), t, bg, fg, 13); }, U = G.fight.units, carry = c.ghost.hasCase; if (carry || U[G.me].hasCase) tag(G.fight.map.exits[G.me], 'неси сюда', '#12b8a6', '#04231f'); else if (G.fight.turn <= 2 && !G.tool) tag(G.fight.map.exits[G.me], 'твой выход', '#0c3a36', '#dffff9'); if (U[foe()].hasCase) tag(G.fight.map.exits[foe()], 'он несёт сюда', '#f0402c', '#fff');
+    for (const q of o.foeAt){ const a = SCENE.screen(SCENE.place(q.cell)); cx.font = '700 15px Duel, sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.lineJoin = 'round'; cx.lineWidth = 4; cx.strokeStyle = '#fff6e0'; cx.strokeText(q.at, a.x, a.y + 1); cx.fillStyle = '#b3200f'; cx.fillText(q.at, a.x, a.y + 1); }
+    const stack = {}; for (const [i, it] of c.items.entries()){ if (it.o.k === 'move'){ if (c.items[i + 1] && c.items[i + 1].o.k === 'move') continue; const q = SCENE.screen(SCENE.place(it.o.cell)); pill(q.x, q.y + 17, String(it.start + it.cost), '#0a5a52', '#fff', 14); } else if (CORE.isShot(it.o.k) || it.o.k === 'nade'){ const cell = it.o.lock === 'cell' || it.o.k === 'nade' ? it.o.cell : foeC, q = SCENE.screen(SCENE.place(cell)), n = stack[cell] = (stack[cell] || 0) + 1, wall = blockedBy(it); pill(q.x + 23, q.y + 9 - (n - 1) * 20, String(it.start + it.cost), wall >= 0 ? '#8d8f8a' : '#ffbd33', '#2b1d02', 13); if (wall >= 0){ const w = SCENE.screen(SCENE.place(wall, 0.7)); pill(w.x, w.y, '✕', '#d8321d', '#fff', 15); } } }
   }
   G.texts = G.texts.filter(x => t < x.t + x.d); for (const x of G.texts){ const k = (t - x.t) / x.d, p = SCENE.screen(x.p), s = x.s * (k < 0.12 ? 0.6 + k / 0.12 * 0.65 : 1.25 - Math.min(1, (k - 0.12) * 6) * 0.25); cx.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1; cx.font = `700 ${s}px Duel, sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.lineJoin = 'round'; cx.lineWidth = s * 0.16; cx.strokeStyle = '#0b171d'; const y = p.y - 30 * (1 - Math.pow(1 - k, 2)) - x.o; cx.strokeText(x.text, p.x, y); cx.fillStyle = x.c; cx.fillText(x.text, p.x, y); cx.globalAlpha = 1; }
 }
@@ -256,17 +266,17 @@ function tickTimer(t){
 }
 function step(t){
   const dt = Math.max(0, t - lastT); tickTimer(t); lastT = t; const paused = G.screen === 'pause' && G.mode === 'bot'; if (G.phase === 'play' && G.play && !paused && (G.screen === 'game' || G.mode === 'net')) stepPlay(dt);
-  if (toastAt && t > toastAt){ $('toast').classList.remove('on'); toastAt = 0; } if (bannerAt && t > bannerAt){ $('banner').classList.remove('on'); bannerAt = 0; }
+  if (toastAt && t > toastAt){ $('toast').classList.remove('on'); $('frame').classList.remove('toasting'); toastAt = 0; } if (bannerAt && t > bannerAt){ $('banner').classList.remove('on'); bannerAt = 0; }
   SCENE.frame(t, Math.min(0.05, dt / 1000) * (G.play ? G.play.rate : 1), G.play ? G.play.tick : 0); drawOverlay(t);
 }
 let lastFrame = 0; function frame(){ lastFrame = performance.now(); if (!document.hidden) step(now()); requestAnimationFrame(frame); }
 setInterval(() => { if (performance.now() - lastFrame > 160) step(now()); }, 80);
 
 // --- раскладка: поле занимает место между шапкой и панелью; размер панели на время хода не дёргает камеру ---
-let panelH = 0, key = '';
+let panelH = 0, topH = 58, key = '';
 function layout(force){
-  const r = $('frame').getBoundingClientRect(), menu = $('frame').classList.contains('menu'), planH = !menu && !$('frame').classList.contains('play') ? $('panel').offsetHeight : 0; if (planH && planH !== panelH){ panelH = planH; $('panel').style.setProperty('--panel-h', planH + 'px'); } if (!r.width) return;
-  const top = menu ? 14 : $('top').offsetHeight - 6, bottom = menu ? r.height * 0.42 : (panelH || 190) + 46, k = [r.width, r.height, top, Math.round(bottom), devicePixelRatio].join(); if (k === key && !force) return; key = k; vw = r.width; vh = r.height; vd = Math.min(devicePixelRatio || 1, 2); ov.width = Math.round(vw * vd); ov.height = Math.round(vh * vd); SCENE.layout(vw, vh, { x: 0, y: top, w: vw, h: Math.max(120, vh - top - bottom) });
+  const r = $('frame').getBoundingClientRect(), menu = $('frame').classList.contains('menu'), planH = !menu && !$('frame').classList.contains('play') ? $('panel').offsetHeight : 0; if (planH && planH !== panelH){ panelH = planH; $('frame').style.setProperty('--panel-h', planH + 'px'); } if (!r.width) return;
+  topH = $('top').offsetHeight || topH; const top = menu ? 14 : $('top').offsetHeight + 20, bottom = menu ? r.height * 0.4 : (panelH || 200) + 50, k = [r.width, r.height, top, Math.round(bottom), devicePixelRatio].join(); if (k === key && !force) return; key = k; vw = r.width; vh = r.height; vd = Math.min(devicePixelRatio || 1, 2); ov.width = Math.round(vw * vd); ov.height = Math.round(vh * vd); SCENE.layout(vw, vh, { x: 0, y: top, w: vw, h: Math.max(120, vh - top - bottom) });
 }
 let fitT = 0; const refit = () => { clearTimeout(fitT); fitT = setTimeout(layout, 130); }; addEventListener('resize', refit); addEventListener('orientationchange', refit); setInterval(layout, 800);
 
@@ -280,7 +290,6 @@ for (const b of $('tools').children) b.onclick = () => setTool(b.dataset.tool);
 $('b-undo').onclick = undo; $('b-wait').onclick = wait4; $('b-replay').onclick = () => { log('input', 'button', 'replay'); replay(false); };
 $('b-ready').onclick = () => { SND.init(); if (G.phase === 'wait') uncommit(); else commit(false); };
 $('b-menu').onclick = () => { snd('tap'); if (G.phase !== 'menu') goto('pause'); };
-$('b-mute').onclick = () => { G.save.muted = !G.save.muted; SND.mute(G.save.muted); save(); hud(); log('input', 'button', 'mute=' + G.save.muted); };
 addEventListener('keydown', (e) => { const k = e.key.toLowerCase(), t = { 1: 'quick', 2: 'aim', 3: 'burst', 4: 'nade' }[k]; if (e.metaKey || e.ctrlKey || G.screen !== 'game') return; if (t) setTool(t); else if (k === 'z' || k === 'backspace') undo(); else if (k === 'w') wait4(); else if (k === 'enter') commit(false); else if (k === 'r') replay(false); else if (k === 'escape') goto('pause'); });
 document.addEventListener('visibilitychange', () => { log('event', document.hidden ? 'hide' : 'show'); if (!document.hidden){ document.title = 'Дуэль 240'; NET.wake(); awake(); } });
 // В комнате экран не гаснет: заснувший телефон рвёт связь.

@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Cpath d=%27M16 2 28 9v14l-12 7L4 23V9z%27 fill=%27%23ffbd33%27/%3E%3Cpath d=%27M9 16h14M16 9v14%27 stroke=%27%232b1d02%27 stroke-width=%273%27/%3E%3C/svg%3E">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="src/style.css?v=295b346e">
+<link rel="stylesheet" href="src/style.css?v=042f56c0">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -34,29 +34,30 @@
   <canvas id="gl"></canvas>
   <canvas id="ov"></canvas>
   <header id="top">
+    <button id="b-menu" aria-label="Меню"><svg><use href="#i-menu"/></svg></button>
     <div class="who me"><div class="line"><b id="me-name">Ты</b><span id="me-case" class="case"><svg><use href="#i-take"/></svg></span><i id="me-hp">100</i></div><div class="bar"><u id="me-lag"></u><s id="me-bar"></s></div></div>
-    <div id="mid"><b id="timer">45</b><span id="turn">ход 1</span></div>
+    <b id="timer">45</b>
     <div class="who foe"><div class="line"><i id="foe-hp">100</i><span id="foe-case" class="case"><svg><use href="#i-take"/></svg></span><b id="foe-name">Бот</b></div><div class="bar"><u id="foe-lag"></u><s id="foe-bar"></s></div></div>
+    <div id="mid">ход<b id="turn">1/12</b></div>
   </header>
-  <button id="b-menu" class="round" aria-label="Меню"><svg><use href="#i-menu"/></svg></button>
-  <button id="b-mute" class="round" aria-label="Звук"><svg><use id="mute-i" href="#i-sound"/></svg></button>
   <div id="banner"></div>
   <section id="panel">
     <div id="note"><p id="note-t"></p><button id="b-replay"><svg><use href="#i-replay"/></svg>Повтор</button></div>
     <div id="lanes">
-      <div class="lane me" id="lane-me"><em>ТЫ</em><div class="track" id="tr-me"></div></div>
+      <div class="lane me" id="lane-me"><em id="ap"></em><div class="track" id="tr-me"></div></div>
       <div class="lane foe" id="lane-foe"><em>ОН</em><div class="track" id="tr-foe"></div></div>
       <div id="head"></div>
     </div>
     <div id="tools">
-      <button data-tool="quick"><span><svg><use href="#i-quick"/></svg>Быстрый</span><small><b>12</b> ОД · −28</small></button>
-      <button data-tool="aim"><span><svg><use href="#i-aim"/></svg>Прицел</span><small><b>20</b> ОД · −40</small></button>
-      <button data-tool="burst"><span><svg><use href="#i-burst"/></svg>Очередь</span><small><b>16</b> ОД · −38</small></button>
-      <button data-tool="nade"><span><svg><use href="#i-nade"/></svg>Граната</span><small id="nade-s"><b>20</b> ОД · −60</small></button>
+      <button data-tool="move"><svg><use href="#i-move"/></svg><b>Идти</b><small>8 ОД</small></button>
+      <button data-tool="quick"><span><svg><use href="#i-quick"/></svg>−28</span><b>Быстрый</b><small>12 ОД</small></button>
+      <button data-tool="aim"><span><svg><use href="#i-aim"/></svg>−40</span><b>Прицел</b><small>20 ОД</small></button>
+      <button data-tool="burst"><span><svg><use href="#i-burst"/></svg>−38</span><b>Очередь</b><small>16 ОД</small></button>
+      <button data-tool="nade"><span><svg><use href="#i-nade"/></svg>−60</span><b>Граната</b><small id="nade-s">20 ОД</small></button>
     </div>
     <div id="acts">
-      <button id="b-undo" aria-label="Отменить последнее"><svg><use href="#i-undo"/></svg></button>
-      <button id="b-wait"><svg><use href="#i-wait"/></svg>+4</button>
+      <button id="b-undo"><svg><use href="#i-undo"/></svg>Назад</button>
+      <button id="b-wait"><svg><use href="#i-wait"/></svg>Ждать 4</button>
       <button id="b-ready" class="primary"><span id="ready-t">Готов</span><small id="ready-s"></small></button>
     </div>
   </section>
@@ -69,9 +70,9 @@
 <script>window.THREE = module.exports; module = undefined; exports = undefined;</script>
 <script src="src/core.js?v=5e9144a8"></script>
 <script src="src/sound.js?v=e4b2bc80"></script>
-<script src="src/scene.js?v=894e46e0"></script>
+<script src="src/scene.js?v=4f63d30d"></script>
 <script src="src/net.js?v=6997c044"></script>
-<script src="src/main.js?v=6e8f7f9b"></script>
+<script src="src/main.js?v=d5777d79"></script>
 <div id="turnme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="3" width="9" height="16" rx="2"/><path d="M4 9a9 9 0 0 0 1 9m0 0-3-.5M5 18l.5-3"/></svg>Поверни телефон вертикально</div>
 </body>
 </html>

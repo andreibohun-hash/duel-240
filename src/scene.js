@@ -2,10 +2,11 @@
 // на любом такте — чистая функция журнала событий ядра, поэтому повтор и перемотка бесплатны.
 const VIEW = {
   FOV: 24,                // угол камеры: узкий, поле почти без искажений
-  PITCH_MAX: 68, PITCH_MIN: 54,   // наклон камеры: чем выше свободное место, тем круче, чтобы стены не закрывали клетки
+  PITCH_MAX: 54, PITCH_MIN: 42,   // наклон камеры: видны бок и высота стен; на низком экране камера ложится ещё
+  DEEP: 1.22,             // поле растянуто в глубину: наклон его сжимает, и на экране гекс снова ровный, а стена меньше закрывает клетку за собой
   ROW: 0.866,             // шаг рядов
   STEP_PART: 0.7,         // какую часть цены шага боец реально движется (остальное — замах)
-  WALL_H: 0.6, LOW_H: 0.3,
+  WALL_H: 0.84, LOW_H: 0.3,
   MAN: 1.42,              // рост фигуры относительно гекса
   SHAKE: 0.16,            // сила тряски на взрыве
   SHADOW: 1024,
@@ -14,7 +15,7 @@ const VIEW = {
 const PAL = {
   me: '#12b8a6', meDark: '#0b7a70', foe: '#f0402c', foeDark: '#a82417', gold: '#ffb81f', ink: '#141d21',
   floor: '#d9d3c5', grout: '#a29a8a', rim: '#19242a', ground: '#35453f', groundA: '#3f5247', groundB: '#2b3936',
-  wall: '#4d6472', wallTop: '#6c8796', wallDark: '#34454f', wallTile: '#3c4d57', low: '#c4bba7', lowTile: '#8a9b66', leaf: '#5f9440', leafB: '#7db250',
+  wall: '#668294', wallTop: '#b4c8d2', wallIn: '#4f6473', wallDark: '#2f3f49', wallTile: '#3c4d57', bus: '#4f86ad', busTop: '#9dbccd', glass: '#1c2b34', low: '#c4bba7', lowTile: '#8a9b66', leaf: '#5f9440', leafB: '#7db250',
   skin: '#e8b48c', gear: '#3c4448', cloth: '#6d6a54',
 };
 
@@ -26,10 +27,10 @@ const SCENE = (() => {
 
   // --- координаты: зритель всегда внизу, для гостя поле повёрнуто на 180° ---
   const sideOf = () => (me === 1 ? -1 : 1);
-  function place(c, y){ const s = sideOf(); return new V3((CORE.hx(c) / 2 - 4) * s, y || 0, (CORE.rowOf(c) - 6) * VIEW.ROW * s); }
+  function place(c, y){ const s = sideOf(); return new V3((CORE.hx(c) / 2 - 4) * s, y || 0, (CORE.rowOf(c) - 6) * VIEW.ROW * VIEW.DEEP * s); }
   function cellAt(x, z){
     let best = -1, d = 0.36;
-    for (let c = 0; c < CORE.W * CORE.H; c++){ if (CORE.isVoid(c)) continue; const p = place(c), q = (p.x - x) ** 2 + (p.z - z) ** 2; if (q < d){ d = q; best = c; } }
+    for (let c = 0; c < CORE.W * CORE.H; c++){ if (CORE.isVoid(c)) continue; const p = place(c), q = (p.x - x) ** 2 + ((p.z - z) / VIEW.DEEP) ** 2; if (q < d){ d = q; best = c; } }
     return best;
   }
 
@@ -82,6 +83,7 @@ const SCENE = (() => {
   function materials(){
     mat.prop = new T.MeshLambertMaterial({ vertexColors: true });
     mat.ink = new T.MeshBasicMaterial({ color: PAL.ink, side: T.BackSide });
+    mat.xme = new T.MeshBasicMaterial({ color: '#7fe9dc', depthFunc: T.GreaterDepth, depthWrite: false }); mat.xfoe = new T.MeshBasicMaterial({ color: '#ff9a8a', depthFunc: T.GreaterDepth, depthWrite: false });
     mat.glow = new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false });
   }
   function canvasTex(w, h, draw){
@@ -91,39 +93,38 @@ const SCENE = (() => {
 
   // --- земля: сам пол и есть сетка. Одна плитка — одна клетка, вокруг тёмный край по форме поля ---
   const LAND = { w: 17, h: 24, px: 88 };
-  function hexPath(g, x, y, r){ g.beginPath(); for (let i = 0; i < 6; i++){ const a = Math.PI / 3 * i + Math.PI / 6; g[i ? 'lineTo' : 'moveTo'](x + r * Math.cos(a), y + r * Math.sin(a)); } g.closePath(); }
+  function hexPath(g, x, y, r, k){ g.beginPath(); for (let i = 0; i < 6; i++){ const a = Math.PI / 3 * i + Math.PI / 6; g[i ? 'lineTo' : 'moveTo'](x + r * Math.cos(a), y + r * Math.sin(a) * (k || 1)); } g.closePath(); }
   function drawLand(g, w, h, fight, rnd){
     const P = LAND.px, X = (x) => (x + LAND.w / 2) * P, Z = (z) => (z + LAND.h / 2) * P, R = 0.5774 * P, tone = new T.Color();
     g.fillStyle = PAL.ground; g.fillRect(0, 0, w, h);
     for (let i = 0; i < 150; i++){ const x = rnd() * w, y = rnd() * h, r = 40 + rnd() * 150, f = g.createRadialGradient(x, y, 0, x, y, r); f.addColorStop(0, rnd() < 0.5 ? PAL.groundA : PAL.groundB); f.addColorStop(1, 'rgba(0,0,0,0)'); g.globalAlpha = 0.5; g.fillStyle = f; g.fillRect(x - r, y - r, 2 * r, 2 * r); } g.globalAlpha = 1;
     const cells = []; for (let c = 0; c < CORE.W * CORE.H; c++) if (!CORE.isVoid(c)) cells.push([c, X(place(c).x), Z(place(c).z)]);
-    for (const [k, c] of [[1.3, PAL.rim], [1.1, PAL.grout]]) for (const q of cells){ hexPath(g, q[1], q[2], R * k); g.fillStyle = c; g.fill(); }
+    for (const [k, c] of [[1.3, PAL.rim], [1.1, PAL.grout]]) for (const q of cells){ hexPath(g, q[1], q[2], R * k, VIEW.DEEP); g.fillStyle = c; g.fill(); }
     for (const [c, x, y] of cells){
       const t = fight.map.cells[c]; tone.set(t === CORE.WALL ? PAL.wallTile : t === CORE.LOW ? PAL.lowTile : PAL.floor).multiplyScalar(1 + (rnd() - 0.5) * 0.05);
-      hexPath(g, x, y, R * 0.955); g.fillStyle = tone.getStyle(); g.fill();
-      if (t === CORE.FLOOR){ hexPath(g, x, y - 1, R * 0.9); g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = 2.5; g.stroke(); }
+      hexPath(g, x, y, R * 0.955, VIEW.DEEP); g.fillStyle = tone.getStyle(); g.fill();
+      if (t === CORE.FLOOR){ hexPath(g, x, y - 1, R * 0.9, VIEW.DEEP); g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = 2.5; g.stroke(); }
     }
   }
 
   // --- предметы: стены закрывают огонь (высокие), низкие блоки видны насквозь ---
-  const HEX = 1.07;            // предмет занимает клетку целиком: видно, что она закрыта
+  const HEX = 1.07, HEXZ = HEX * VIEW.DEEP;            // предмет занимает клетку целиком: видно, что она закрыта
   const PROP = {
-    // стены: высокие, сине-серые, со светлой крышей
-    wall: (r) => [
-      { g: 'hex', s: [HEX, 0.5, HEX], p: [0, 0.25, 0], c: PAL.wall }, { g: 'cap', s: [HEX, 0.1, HEX], p: [0, 0.55, 0], c: PAL.wallTop },
-      ...(r < 0.34 ? [{ g: 'chip', s: [0.46, 0.06, 0.34], p: [0, 0.62, 0], c: PAL.wall, b: 0.02 }, ...[-0.14, 0, 0.14].map(x => ({ g: 'box', s: [0.07, 0.02, 0.26], p: [x, 0.655, 0], c: PAL.wallDark }))]
-        : r < 0.67 ? [{ g: 'cyl', s: [0.46, 0.05, 0.46], p: [0, 0.62, 0], c: PAL.wall }, { g: 'cyl', s: [0.3, 0.03, 0.3], p: [0, 0.65, 0], c: PAL.wallDark }]
-        : [{ g: 'chip', s: [0.3, 0.09, 0.3], p: [-0.12, 0.63, -0.08], c: PAL.wall, b: 0.02 }, { g: 'cyl', s: [0.11, 0.16, 0.11], p: [0.2, 0.66, 0.14], c: PAL.wallDark }])],
+    // стены: выше пояса бойца, светлый верх и тёмный бок — объём виден сразу
+    wall: () => [
+      ...[[0.14, 0], [0.42, -0.03], [0.7, 0]].map(([y, d]) => ({ g: 'hex', s: [HEX + d, 0.25, HEXZ + d], p: [0, y, 0], c: PAL.wall })), ...[0.28, 0.56].map(y => ({ g: 'hex', s: [HEX - 0.09, 0.05, HEXZ - 0.11], p: [0, y, 0], c: PAL.wallDark })),
+      { g: 'cap', s: [HEX + 0.02, 0.07, HEXZ + 0.02], p: [0, 0.86, 0], c: PAL.wallTop }, { g: 'hex', s: [0.7, 0.02, 0.7 * VIEW.DEEP], p: [0, 0.896, 0], c: PAL.wallIn }],
     bus: () => [
-      ...[-0.5, 0.5].map(x => ({ g: 'hex', s: [HEX, 0.1, HEX], p: [x, 0.05, 0], c: PAL.wallDark })),
-      { g: 'chip', s: [1.92, 0.36, 0.82], p: [0, 0.32, 0], c: PAL.wall, b: 0.08 }, { g: 'chip', s: [1.84, 0.2, 0.76], p: [0, 0.54, 0], c: PAL.wallTop, b: 0.08 }, { g: 'chip', s: [1.5, 0.03, 0.12], p: [0, 0.65, 0], c: '#8ba4b1', b: 0.01 },
-      ...[-0.5, 0.5].map(x => ({ g: 'chip', s: [0.34, 0.06, 0.34], p: [x, 0.66, 0], c: PAL.wall, b: 0.02 })), ...[-0.66, -0.22, 0.22, 0.66].map(x => ({ g: 'box', s: [0.36, 0.13, 0.02], p: [x, 0.46, 0.405], c: '#22323b' }))],
+      ...[-0.62, 0.62].flatMap(x => [0.44, -0.44].map(z => ({ g: 'cyl', s: [0.32, 0.1, 0.32], p: [x, 0.16, z], r: [Math.PI / 2, 0, 0], c: '#1b2226' }))), { g: 'box', s: [1.8, 0.12, 0.8], p: [0, 0.12, 0], c: PAL.wallDark },
+      { g: 'chip', s: [1.94, 0.4, 0.96], p: [0, 0.36, 0], c: PAL.bus, b: 0.06 }, { g: 'chip', s: [1.86, 0.32, 0.9], p: [0, 0.66, 0], c: PAL.glass, b: 0.05 }, { g: 'chip', s: [1.92, 0.1, 0.96], p: [0, 0.85, 0], c: PAL.busTop, b: 0.04 },
+      ...[-0.93, -0.47, 0, 0.47, 0.93].map(x => ({ g: 'box', s: [0.07, 0.3, 0.92], p: [x * 0.98, 0.66, 0], c: PAL.bus })), { g: 'box', s: [1.95, 0.06, 0.975], p: [0, 0.4, 0], c: PAL.busTop }, ...[-0.5, 0.5].map(x => ({ g: 'chip', s: [0.4, 0.07, 0.4], p: [x, 0.92, 0], c: PAL.bus, b: 0.02 })),
+      ...[-0.8, 0.8].map(x => ({ g: 'box', s: [0.14, 0.08, 0.02], p: [x, 0.27, 0.485], c: '#ffe9a8' }))],
     box: () => [
-      ...[-0.5, 0.5].map(x => ({ g: 'hex', s: [HEX, 0.1, HEX], p: [x, 0.05, 0], c: PAL.wallDark })), { g: 'chip', s: [1.9, 0.5, 0.84], p: [0, 0.34, 0], c: PAL.wall, b: 0.03 }, { g: 'chip', s: [1.92, 0.06, 0.86], p: [0, 0.6, 0], c: PAL.wallTop, b: 0.02 },
-      ...[-0.75, -0.45, -0.15, 0.15, 0.45, 0.75].map(x => ({ g: 'box', s: [0.07, 0.03, 0.78], p: [x, 0.64, 0], c: PAL.wall }))],
+      { g: 'chip', s: [1.92, 0.76, 0.98], p: [0, 0.4, 0], c: PAL.wall, b: 0.03 }, { g: 'chip', s: [1.95, 0.08, 1.0], p: [0, 0.82, 0], c: PAL.wallTop, b: 0.02 }, { g: 'box', s: [1.95, 0.08, 1.0], p: [0, 0.05, 0], c: PAL.wallDark }, { g: 'box', s: [1.8, 0.02, 0.86], p: [0, 0.865, 0], c: PAL.wallIn }, ...[-0.6, -0.2, 0.2, 0.6].map(x => ({ g: 'box', s: [0.06, 0.03, 0.86], p: [x, 0.875, 0], c: PAL.wallTop })),
+      ...[-0.8, -0.6, -0.4, -0.2, 0, 0.2, 0.4, 0.6, 0.8].map(x => ({ g: 'box', s: [0.08, 0.6, 0.03], p: [x, 0.43, 0.495], c: PAL.wallDark }))],
     // клумба: низкая и зелёная — не пройти, но пули летят поверх
-    bed: (r) => [{ g: 'cap', s: [HEX, 0.2, HEX], p: [0, 0.1, 0], c: PAL.low }, { g: 'hex', s: [0.8, 0.03, 0.8], p: [0, 0.2, 0], c: '#54452f' },
-      ...[0, 1, 2, 3, 4, 5].map(i => ({ g: 'ball', s: [0.36, 0.2, 0.36], p: [Math.cos(i * 1.047 + r) * 0.23, 0.24, Math.sin(i * 1.047 + r) * 0.23], c: i % 2 ? PAL.leaf : PAL.leafB })), { g: 'ball', s: [0.38, 0.26, 0.38], p: [0, 0.27, 0], c: PAL.leaf },
+    bed: (r) => [{ g: 'cap', s: [HEX, 0.2, HEXZ], p: [0, 0.1, 0], c: PAL.low }, { g: 'hex', s: [0.8, 0.03, 0.8 * VIEW.DEEP], p: [0, 0.2, 0], c: '#54452f' },
+      ...[0, 1, 2, 3, 4, 5].map(i => ({ g: 'ball', s: [0.36, 0.2, 0.36], p: [Math.cos(i * 1.047 + r) * 0.23, 0.24, Math.sin(i * 1.047 + r) * 0.28], c: i % 2 ? PAL.leaf : PAL.leafB })), { g: 'ball', s: [0.38, 0.26, 0.38], p: [0, 0.27, 0], c: PAL.leaf },
       ...[0.4, 2.3, 4.4].map(a => ({ g: 'ball', s: [0.09, 0.07, 0.09], p: [Math.cos(a + r * 5) * 0.2, 0.36, Math.sin(a + r * 5) * 0.2], c: '#f4efe2' }))],
   };
   function tree(x, z, k, c){ return [{ g: 'cyl', s: [0.16 * k, 1.0 * k, 0.16 * k], p: [x, 0.5 * k, z], c: '#4d4034' }, { g: 'ball', s: [1.25 * k, 1.1 * k, 1.25 * k], p: [x, 1.35 * k, z], c }, { g: 'ball', s: [0.9 * k, 0.85 * k, 0.9 * k], p: [x + 0.3 * k, 1.85 * k, z - 0.1], c: '#55734a' }, { g: 'ball', s: [0.7 * k, 0.6 * k, 0.7 * k], p: [x - 0.42 * k, 1.15 * k, z + 0.25 * k], c: '#37503a' }]; }
@@ -139,7 +140,7 @@ const SCENE = (() => {
   function buildArena(fight){
     if (arenaGroup){ scene.remove(arenaGroup); arenaGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.map) o.material.map.dispose(); }); }
     arenaGroup = new T.Group(); scene.add(arenaGroup);
-    const rnd = CORE.mulberry32(77 + fight.map.arena * 13), parts = [], cells = fight.map.cells, used = new Set();
+    const rnd = CORE.mulberry32(77 + fight.map.arena * 13), parts = [], solid = [], cells = fight.map.cells, used = new Set();
     const land = new T.Mesh(new T.PlaneGeometry(LAND.w, LAND.h), new T.MeshLambertMaterial({ map: canvasTex(LAND.w * LAND.px, LAND.h * LAND.px, (g, w, h) => drawLand(g, w, h, fight, rnd)) }));
     land.rotation.x = -Math.PI / 2; land.receiveShadow = true; arenaGroup.add(land);
     for (let c = 0; c < CORE.W * CORE.H; c++){
@@ -147,18 +148,19 @@ const SCENE = (() => {
       if (t === CORE.WALL){
         if (CORE.colOf(c) + 1 < CORE.W && !CORE.isVoid(c + 1) && cells[c + 1] === CORE.WALL){
           used.add(c + 1); const mid = p.clone().add(place(c + 1)).multiplyScalar(0.5);
-          place3(((CORE.rowOf(c) + fight.map.arena) & 1) ? PROP.bus() : PROP.box(), mid, 0, parts);
-        } else place3(PROP.wall(r), p, 0, parts);
-      } else if (t === CORE.LOW) place3(PROP.bed(r), p, 0, parts);
+          place3(((CORE.rowOf(c) + fight.map.arena) & 1) ? PROP.bus() : PROP.box(), mid, 0, solid);
+        } else place3(PROP.wall(), p, 0, solid);
+      } else if (t === CORE.LOW) place3(PROP.bed(r), p, 0, solid);
     }
+    parts.push(...solid);
     // окружение: приглушённые деревья по краям, чтобы не спорили с полем
-    for (const [x, z, k] of [[-5.6, -7.6, 1.2], [5.7, -7.9, 1.3], [-2.4, -8.6, 1.1], [2.6, -8.9, 1.2], [-5.7, 7.7, 1.1], [5.6, 8.0, 1.2], [-2.2, 8.8, 1.1], [2.9, 9.2, 1.2], [0.2, -9.8, 1.3], [0.3, 10.2, 1.2]]) parts.push(...tree(x, z, k, rnd() < 0.5 ? '#46603f' : '#3d563b'));
-    const props = new T.Mesh(build(parts, 0.55), mat.prop); props.castShadow = props.receiveShadow = true; arenaGroup.add(props);
+    for (const [x, z, k] of [[-5.6, -7.6, 1.2], [5.7, -7.9, 1.3], [-2.4, -8.6, 1.1], [2.6, -8.9, 1.2], [-5.7, 7.7, 1.1], [5.6, 8.0, 1.2], [-2.2, 8.8, 1.1], [2.9, 9.2, 1.2], [0.2, -9.8, 1.3], [0.3, 10.2, 1.2]]) parts.push(...tree(x, z * 1.3, k, rnd() < 0.5 ? '#46603f' : '#3d563b'));
+    const props = new T.Mesh(build(parts, 0.55), mat.prop); props.castShadow = props.receiveShadow = true; arenaGroup.add(props); arenaGroup.add(new T.Mesh(hull(build(solid), 0.022), mat.ink));
     // выходы
     root.exits = [0, 1].map(id => {
       const own = id === me, g = new T.Group(), p = place(fight.map.exits[id]); g.position.copy(p); arenaGroup.add(g);
       const tex = canvasTex(256, 256, (x) => { x.translate(128, 128); hexPath(x, 0, 0, 118); x.fillStyle = own ? 'rgba(31,196,178,.42)' : 'rgba(238,75,56,.36)'; x.fill(); x.lineWidth = 13; x.strokeStyle = own ? PAL.me : PAL.foe; x.stroke(); x.fillStyle = '#fff'; if (!own) x.rotate(Math.PI); for (let i = 0; i < 2; i++){ x.beginPath(); x.moveTo(-44, -34 + i * 46); x.lineTo(0, 8 + i * 46); x.lineTo(44, -34 + i * 46); x.lineTo(44, -8 + i * 46); x.lineTo(0, 34 + i * 46); x.lineTo(-44, -8 + i * 46); x.closePath(); x.fill(); } });
-      const m = new T.Mesh(new T.PlaneGeometry(1.12, 1.12), new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.y = 0.028; m.renderOrder = 3; g.add(m); return g;
+      const m = new T.Mesh(new T.PlaneGeometry(1.12, 1.12), new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.y = 0.028; m.scale.y = VIEW.DEEP; m.renderOrder = 3; g.add(m); return g;
     });
   }
 
@@ -166,7 +168,7 @@ const SCENE = (() => {
   // Свой — бирюзовая куртка, кепка и рюкзак; чужой — красная куртка, капюшон и противогаз. Различаются и без цвета.
   function makeMan(own){
     const A = own ? PAL.me : PAL.foe, D = own ? PAL.meDark : PAL.foeDark, G = PAL.gear, g = new T.Group(), body = new T.Group(); g.add(body);
-    const add = (parent, parts, x, y, z) => { const geo = build(parts), h = new T.Group(), m = new T.Mesh(geo, new T.MeshLambertMaterial({ vertexColors: true, emissive: '#000000' })), o = new T.Mesh(hull(geo, 0.016), mat.ink); m.castShadow = true; h.add(m, o); h.position.set(x || 0, y || 0, z || 0); parent.add(h); h.userData.mesh = m; return h; };
+    const add = (parent, parts, x, y, z) => { const geo = build(parts), h = new T.Group(), m = new T.Mesh(geo, new T.MeshLambertMaterial({ vertexColors: true, emissive: '#000000' })), o = new T.Mesh(hull(geo, 0.016), mat.ink); m.castShadow = true; m.renderOrder = o.renderOrder = 2; const back = new T.Mesh(geo, own ? mat.xme : mat.xfoe); back.renderOrder = 1; h.add(m, o, back); h.position.set(x || 0, y || 0, z || 0); parent.add(h); h.userData.mesh = m; return h; };
     const leg = (s) => add(body, [{ g: 'chip', s: [0.15, 0.3, 0.17], p: [0, -0.15, 0], c: PAL.cloth, b: 0.03 }, { g: 'chip', s: [0.14, 0.05, 0.19], p: [0, -0.2, 0.01], c: G, b: 0.02 }, { g: 'chip', s: [0.16, 0.14, 0.25], p: [0, -0.36, 0.03], c: '#40352b', b: 0.04 }], s * 0.1, 0.44, 0);
     const torso = add(body, [{ g: 'chip', s: [0.4, 0.38, 0.27], p: [0, 0.19, 0], c: A, b: 0.06 }, { g: 'chip', s: [0.42, 0.08, 0.29], p: [0, 0.02, 0], c: '#40352b', b: 0.02 }, { g: 'chip', s: [0.34, 0.24, 0.08], p: [0, 0.2, 0.13], c: G, b: 0.025 }, ...[-0.1, 0, 0.1].map(x => ({ g: 'chip', s: [0.08, 0.11, 0.06], p: [x, 0.13, 0.18], c: '#59645e', b: 0.015 })),
       ...(own ? [{ g: 'chip', s: [0.32, 0.34, 0.17], p: [0, 0.22, -0.2], c: '#d9a441', b: 0.05 }, { g: 'chip', s: [0.34, 0.1, 0.12], p: [0, 0.43, -0.19], c: '#8c6a2c', b: 0.04 }] : [{ g: 'cyl', s: [0.13, 0.36, 0.13], p: [-0.09, 0.2, -0.19], c: '#5f6b66' }, { g: 'cyl', s: [0.13, 0.36, 0.13], p: [0.09, 0.2, -0.19], c: '#5f6b66' }])], 0, 0.44, 0);
@@ -178,7 +180,7 @@ const SCENE = (() => {
     const pack = add(torso, [{ g: 'chip', s: [0.42, 0.3, 0.14], p: [0, 0, 0], c: PAL.gold, b: 0.03 }, { g: 'box', s: [0.44, 0.05, 0.15], p: [0, 0.03, 0], c: '#8c6a2c' }, { g: 'box', s: [0.1, 0.09, 0.16], p: [0, 0.02, 0], c: '#fff3b8' }], 0, 0.2, -0.38); pack.visible = false;
     const muzzle = new T.Object3D(); muzzle.position.set(0, 0.02, 0.66); gun.add(muzzle);
     g.scale.setScalar(VIEW.MAN);
-    const ring = new T.Group(), flat = (geo, c, o, y) => { const m = new T.Mesh(geo.rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, toneMapped: false })); m.position.y = y; m.renderOrder = 4; ring.add(m); };
+    const ring = new T.Group(), flat = (geo, c, o, y) => { const m = new T.Mesh(geo.rotateX(-Math.PI / 2).scale(1, 1, VIEW.DEEP), new T.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, toneMapped: false })); m.position.y = y; m.renderOrder = 4; ring.add(m); };
     flat(new T.CircleGeometry(0.54, 6, Math.PI / 6), A, 0.85, 0); flat(new T.RingGeometry(0.47, 0.55, 6, 1, Math.PI / 6), '#ffffff', 1, 0.004); scene.add(ring);
     scene.add(g);
     const meshes = []; g.traverse(o => { if (o.isMesh && o.material.emissive) meshes.push(o.material); });
@@ -233,7 +235,7 @@ const SCENE = (() => {
   // --- кейс ---
   function makeCase(){
     const g = new T.Group(), box = new T.Mesh(build([{ g: 'chip', s: [0.54, 0.34, 0.24], p: [0, 0.2, 0], c: PAL.gold, b: 0.04 }, { g: 'box', s: [0.56, 0.05, 0.25], p: [0, 0.24, 0], c: '#8c6a2c' }, { g: 'box', s: [0.12, 0.1, 0.27], p: [0, 0.23, 0], c: '#fff3b8' }, { g: 'box', s: [0.2, 0.04, 0.06], p: [0, 0.41, 0], c: '#5b4520' }]), mat.prop); box.castShadow = true; g.add(box);
-    const pad = new T.Mesh(new T.RingGeometry(0.4, 0.54, 6, 1, Math.PI / 6).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: PAL.gold, transparent: true, depthWrite: false, toneMapped: false })); pad.position.y = 0.02; pad.renderOrder = 3; g.add(pad); box.scale.setScalar(1.25);
+    const pad = new T.Mesh(new T.RingGeometry(0.4, 0.54, 6, 1, Math.PI / 6).rotateX(-Math.PI / 2).scale(1, 1, VIEW.DEEP), new T.MeshBasicMaterial({ color: PAL.gold, transparent: true, depthWrite: false, toneMapped: false })); pad.position.y = 0.02; pad.renderOrder = 3; g.add(pad); box.scale.setScalar(1.25);
     root.case = { g, box, pad, cell: -1 }; scene.add(g);
   }
   function setCase(cell){ root.case.cell = cell; root.case.g.visible = cell >= 0; if (cell >= 0) root.case.g.position.copy(place(cell)); }
@@ -241,12 +243,12 @@ const SCENE = (() => {
   // --- подсветка плана ---
   const plan = {};
   function makePlan(){
-    const hex = (r, r0) => { const g = r0 ? new T.RingGeometry(r0, r, 6, 1, Math.PI / 6) : new T.CircleGeometry(r, 6, Math.PI / 6); g.rotateX(-Math.PI / 2); return g; };
+    const hex = (r, r0) => { const g = r0 ? new T.RingGeometry(r0, r, 6, 1, Math.PI / 6) : new T.CircleGeometry(r, 6, Math.PI / 6); g.rotateX(-Math.PI / 2).scale(1, 1, VIEW.DEEP); return g; };
     const inst = (g, c, o, n) => { const m = new T.InstancedMesh(g, new T.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, toneMapped: false }), n); m.count = 0; m.frustumCulled = false; m.renderOrder = 2; scene.add(m); return m; };
-    plan.walk = inst(hex(0.53), '#12b8a6', 0.62, 117); plan.risk = inst(hex(0.53), '#12b8a6', 0.26, 117); plan.dots = inst(hex(0.1), '#ffffff', 0.95, 117); plan.eyes = inst(hex(0.13), '#f0402c', 1, 117); plan.sight = inst(hex(0.53), '#ffb11f', 0.5, 117); plan.edge = inst(new T.PlaneGeometry(0.6, 0.085).rotateX(-Math.PI / 2), '#ffb11f', 1, 400);
+    plan.walk = inst(hex(0.53), '#12b8a6', 0.62, 117); plan.risk = inst(hex(0.53), '#12b8a6', 0.26, 117); plan.dots = inst(hex(0.1), '#ffffff', 0.95, 117); plan.eyes = inst(hex(0.13), '#f0402c', 1, 117); plan.sight = inst(hex(0.53), '#ffb11f', 0.5, 117); plan.edge = inst(new T.PlaneGeometry(1, 0.085).rotateX(-Math.PI / 2), '#ffb11f', 1, 400);
     plan.blast = inst(hex(0.54), '#ff4a2e', 0.42, 7); plan.path = inst(new T.PlaneGeometry(1, 0.15).rotateX(-Math.PI / 2), '#0a6f65', 1, 40); plan.node = inst(hex(0.15), '#0a6f65', 1, 40); plan.shade = inst(new T.PlaneGeometry(1, 0.2).rotateX(-Math.PI / 2), '#2a1400', 0.75, 20); plan.fire = inst(new T.PlaneGeometry(1, 0.11).rotateX(-Math.PI / 2), '#ffb11f', 1, 260); plan.mark = inst(hex(0.56, 0.42), '#ff9d00', 1, 24);
     plan.hover = new T.Mesh(hex(0.55, 0.47), new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85, depthWrite: false })); plan.hover.visible = false; plan.hover.renderOrder = 3; scene.add(plan.hover);
-    plan.ghost = makeMan(true); plan.ghost.g.traverse(o => { if (o.isMesh){ o.castShadow = false; if (o.material === mat.ink) o.visible = false; else { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.5; } } }); plan.ghost.meshes = []; plan.ghost.g.visible = plan.ghost.ring.visible = false;
+    plan.ghost = makeMan(true); plan.ghost.g.traverse(o => { if (o.isMesh){ o.castShadow = false; if (o.material === mat.ink || o.material === mat.xme) o.visible = false; else { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.5; } } }); plan.ghost.meshes = []; plan.ghost.g.visible = plan.ghost.ring.visible = false;
   }
   const M4 = new T.Matrix4();
   function fill(m, cells, y){ m.count = cells.length; cells.forEach((c, i) => { const p = place(c); m.setMatrixAt(i, M4.makeTranslation(p.x, y, p.z)); }); m.instanceMatrix.needsUpdate = true; }
@@ -260,7 +262,7 @@ const SCENE = (() => {
     if (o.range){                                        // граница дальности: рёбра между «достаю» и «не достаю»
       let n = 0; const R0 = 0.5;
       for (let c = 0; c < CORE.W * CORE.H; c++){ if (CORE.isVoid(c) || CORE.dist(o.range.cell, c) > o.range.r) continue; const p = place(c);
-        for (const nb of CORE.neighbors(c)){ if (CORE.isVoid(nb) || CORE.dist(o.range.cell, nb) <= o.range.r) continue; const q = place(nb), dx = q.x - p.x, dz = q.z - p.z; dummy.position.set(p.x + dx * R0, 0.028, p.z + dz * R0); dummy.rotation.set(0, Math.atan2(-dz, dx) + Math.PI / 2, 0); dummy.scale.setScalar(1); dummy.updateMatrix(); if (n < 400) plan.edge.setMatrixAt(n++, dummy.matrix); } }
+        for (const nb of CORE.neighbors(c)){ if (CORE.isVoid(nb) || CORE.dist(o.range.cell, nb) <= o.range.r) continue; const q = place(nb), D = VIEW.DEEP, dx = q.x - p.x, dz = (q.z - p.z) / D, e = (k) => new V3(p.x + dx * R0 - dz * 0.3 * k, 0, p.z + (dz * R0 + dx * 0.3 * k) * D); if (n < 400) strip(plan.edge, n++, e(1), e(-1), 0.028); } }
       plan.edge.count = n; plan.edge.instanceMatrix.needsUpdate = true;
     }
     let s = 0, f = 0, mk = 0, sh = 0; const nodes = [];
@@ -283,7 +285,7 @@ const SCENE = (() => {
   let pitch = VIEW.PITCH_MAX; function aimCam(d){ const a = pitch * Math.PI / 180; cam.position.set(0, Math.sin(a) * d, Math.cos(a) * d); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(); }
   function bounds(){
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; const v = new V3();
-    for (const [x, y, z] of [[-4.6, 0, 5.85], [4.6, 0, 5.85], [-4.6, 0, -5.85], [4.6, 0, -5.85]]){ v.set(x, y, z).project(cam); const px = (v.x + 1) / 2 * size.w, py = (1 - v.y) / 2 * size.h; x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py); }
+    for (const [x, y, z] of [[-4.6, 0, 5.85 * VIEW.DEEP], [4.6, 0, 5.85 * VIEW.DEEP], [-4.6, 0, -5.85 * VIEW.DEEP], [4.6, 0, -5.85 * VIEW.DEEP]]){ v.set(x, y, z).project(cam); const px = (v.x + 1) / 2 * size.w, py = (1 - v.y) / 2 * size.h; x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py); }
     return { x0, x1, y0, y1 };
   }
   function layout(w, h, r){
@@ -388,7 +390,7 @@ const SCENE = (() => {
   function init(canvas){
     gl = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); gl.outputColorSpace = T.SRGBColorSpace; gl.toneMapping = T.NeutralToneMapping; gl.toneMappingExposure = 1.06; gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFShadowMap;
     scene = new T.Scene(); scene.background = new T.Color(PAL.ground); cam = new T.PerspectiveCamera(VIEW.FOV, 0.5, 1, 160); reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    scene.add(new T.HemisphereLight('#e8f4ff', '#a8926a', 2.0)); sun = new T.DirectionalLight('#ffe9c4', 2.7); sun.position.set(-4.5, 14, 3.2); sun.castShadow = true; sun.shadow.mapSize.set(VIEW.SHADOW, VIEW.SHADOW); const S = sun.shadow.camera; S.left = -8; S.right = 8; S.top = 9.5; S.bottom = -9.5; S.near = 2; S.far = 34; sun.shadow.bias = -0.0012; sun.shadow.normalBias = 0.03; sun.shadow.radius = 3; scene.add(sun);
+    scene.add(new T.HemisphereLight('#e8f4ff', '#a8926a', 2.0)); sun = new T.DirectionalLight('#ffe9c4', 2.7); sun.position.set(-7.5, 12, 1.2); sun.castShadow = true; sun.shadow.mapSize.set(VIEW.SHADOW, VIEW.SHADOW); const S = sun.shadow.camera; S.left = -8; S.right = 8; S.top = 11; S.bottom = -11; S.near = 2; S.far = 34; sun.shadow.bias = -0.0012; sun.shadow.normalBias = 0.03; sun.shadow.radius = 3; scene.add(sun);
     materials(); makeCase(); effects(); makeSights(); makePlan();
   }
   return { init, layout, setFight, showPlan, clearPlan, hover, pick, screen, place, track, frame, impact, get men(){ return men; }, get show(){ return show; }, get info(){ return gl.info.render; },

@@ -23,7 +23,7 @@ const HOW = `
   <div class="how"><svg viewBox="0 0 64 52"><path d="M44 8 58 16v17L44 41 30 33V16z" fill="none" stroke="#ffbd33" stroke-width="4"/><path d="M2 46 38 27" stroke="#ffbd33" stroke-width="4" stroke-dasharray="7 5"/><circle cx="44" cy="24" r="4" fill="#ff5b45"/></svg><div><b>Стреляй за ним или в клетку</b><span>Тап по сопернику следит за ним. Тап по клетке ловит того, кто туда зайдёт.</span></div></div>
   <div class="how"><svg viewBox="0 0 64 52"><rect x="8" y="18" width="30" height="22" rx="4" fill="#ffbd33"/><path d="M17 18v-6h12v6" stroke="#ffbd33" stroke-width="4" fill="none"/><path d="M44 29h14m0 0-6-6m6 6-6 6" stroke="#26d3bf" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Убей или вынеси кейс</b><span>Кейс лежит в центре. Донеси его до своего бирюзового выхода.</span></div></div>`;
 const hexIcon = (fill, more) => `<svg viewBox="0 0 30 30"><path d="M15 1 27.5 8v14L15 29 2.5 22V8z" fill="${fill}"/>${more || ''}</svg>`;
-const LEGEND = `<div class="legend">${hexIcon('#6c8796', '<path d="M2.5 15v7L15 29l12.5-7v-7L15 22z" fill="#34454f"/>')}<span><b>Стена.</b> Не пройти и не прострелить</span>
+const LEGEND = `<div class="legend">${hexIcon('#b4c8d2', '<path d="M2.5 15v7L15 29l12.5-7v-7L15 22z" fill="#34454f"/><path d="M15 5 23.5 9.7v6L15 20l-8.5-4.3v-6z" fill="#4f6473"/>')}<span><b>Стена.</b> Не пройти и не прострелить</span>
   ${hexIcon('#c4bba7', '<path d="M15 6 23 10.5v9L15 24l-8-4.5v-9z" fill="#5f9440"/>')}<span><b>Клумба.</b> Не пройти, но пули летят поверх</span>
   ${hexIcon('#5fc9bc', '<circle cx="15" cy="15" r="3" fill="#fff"/>')}<span><b>Сюда дойдёшь,</b> и он тебя сейчас не видит</span>
   ${hexIcon('#b5cfc6', '<circle cx="15" cy="15" r="4" fill="#f0402c"/>')}<span><b>Сюда дойдёшь,</b> но он это место простреливает</span></div>`;
@@ -304,7 +304,7 @@ window.DUEL_240 = {
   tap(c){ const p = SCENE.screen(SCENE.place(c)); tapField(p.x, p.y); return this.state(); }, xy(c, y){ return SCENE.screen(SCENE.place(c, y || 0)); }, tool: setTool, undo, wait: wait4, ready: () => commit(false), replay: () => replay(false),
   auto(style){ G.plan = CORE.botPlan(G.fight, G.me, { style: style || 'hunter', skill: 1, seed: G.seed + 5 }).map((o, i) => ({ ...o, b: ++G.bundle })); refresh(); commit(false); return this.state(); },
   drive(sec){ const n = Math.ceil(sec * 30); for (let i = 0; i < n; i++){ skew += 1000 / 30; step(now()); } return this.state(); },
-  fight(f){ G.fight = f; G.hp = f.units.map(u => u.hp); SCENE.setFight(f, G.me); beginTurn(); return this.state(); }, info: () => SCENE.info, reset(){ try { localStorage.removeItem(SAVE_KEY); } catch (e) {} location.reload(); },
+  fight(f){ G.fight = f; G.hp = f.units.map(u => u.hp); SCENE.setFight(f, G.me); beginTurn(); return this.state(); }, cam(lo, hi){ VIEW.PITCH_MIN = lo; VIEW.PITCH_MAX = hi; layout(true); }, info: () => SCENE.info, reset(){ try { localStorage.removeItem(SAVE_KEY); } catch (e) {} location.reload(); },
 };
 
 // --- старт ---

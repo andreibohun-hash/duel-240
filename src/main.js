@@ -5,7 +5,7 @@ let skew = 0; const now = () => performance.now() + skew;            // skew д�
 function log(kind, name, info){ console.log('[game] ' + JSON.stringify({ t: +((now() - T0) / 1000).toFixed(3), kind, name, info: info === undefined ? '' : String(info) })); }
 const load = () => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch (e) { return {}; } };
 const G = {
-  save: Object.assign({ name: '', muted: false, skill: 1, arena: 0, played: 0, wins: 0 }, load()),
+  save: Object.assign({ muted: false, skill: 1, arena: 0, played: 0, wins: 0 }, load()),
   phase: 'menu', screen: 'menu', mode: 'bot', me: 0, fight: null, plan: [], tool: null, foePlan: null, foeName: 'Бот', deadline: 0,
   last: null, play: null, hp: [100, 100], stats: null, hover: -1, texts: [], bundle: 0, bot: null, seed: 1, hint: 0,
 };
@@ -15,7 +15,7 @@ const snd = (n) => { SND.play(n); log('sound', n); };
 const icon = (n, c) => `<svg${c ? ` class="${c}"` : ''}><use href="#i-${n}"/></svg>`;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const foe = () => 1 - G.me;
-const myName = () => (G.save.name || '').trim() || 'Ты';
+const myName = () => 'Ты';
 
 // --- экраны ---
 const HOW = `
@@ -23,27 +23,28 @@ const HOW = `
   <div class="how"><svg viewBox="0 0 64 52"><path d="M44 8 58 16v17L44 41 30 33V16z" fill="none" stroke="#ffbd33" stroke-width="4"/><path d="M2 46 38 27" stroke="#ffbd33" stroke-width="4" stroke-dasharray="7 5"/><circle cx="44" cy="24" r="4" fill="#ff5b45"/></svg><div><b>Стреляй за ним или в клетку</b><span>Тап по сопернику следит за ним. Тап по клетке ловит того, кто туда зайдёт.</span></div></div>
   <div class="how"><svg viewBox="0 0 64 52"><rect x="8" y="18" width="30" height="22" rx="4" fill="#ffbd33"/><path d="M17 18v-6h12v6" stroke="#ffbd33" stroke-width="4" fill="none"/><path d="M44 29h14m0 0-6-6m6 6-6 6" stroke="#26d3bf" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Убей или вынеси кейс</b><span>Кейс лежит в центре. Донеси его до своего бирюзового выхода.</span></div></div>`;
 function goto(name, data){
-  G.screen = name; log('screen', name); const ov = $('overlay'), card = $('card'), fr = $('frame');
-  fr.classList.toggle('menu', !G.fight || G.phase === 'menu'); ov.className = name === 'game' ? '' : 'on' + (['help', 'pause', 'join', 'host', 'full'].includes(name) ? ' dim' : '');
+  G.screen = name; log('screen', name); awake(); const ov = $('overlay'), card = $('card'), fr = $('frame');
+  fr.classList.toggle('menu', !G.fight || G.phase === 'menu'); ov.className = name === 'game' ? '' : 'on' + (['help', 'pause', 'join', 'host', 'full', 'old', 'fail'].includes(name) ? ' dim' : '');
   if (name === 'game'){ layout(); return; }
-  const net = typeof NET !== 'undefined';
   if (name === 'menu') card.innerHTML = `<h1>Дуэль <span>240</span></h1><p>Угадай, куда он пойдёт. Планы втайне, ход одновременно.</p>
-    ${net ? '<button class="primary" data-act="host">Создать бой</button><button data-act="join">Войти по коду</button>' : ''}
-    <button class="${net ? '' : 'primary'}" data-act="bot">Бой с ботом</button>
+    <button class="primary" data-act="host">Создать бой с другом</button><button data-act="join">Войти по коду</button><hr>
+    <button data-act="bot">Бой с ботом</button>
     <div class="seg">${CORE.SKILLS.map((s, i) => `<button data-act="skill" data-v="${i}" class="${i === G.save.skill ? 'on' : ''}">${s.name}</button>`).join('')}</div>
     <button class="quiet" data-act="help">Как играть</button>`;
   else if (name === 'help') card.innerHTML = `<h2>Как играть</h2>${HOW}<button class="primary" data-act="back">Понятно</button>`;
   else if (name === 'pause') card.innerHTML = `<h2>${G.mode === 'net' ? 'Бой идёт' : 'Пауза'}</h2>${G.mode === 'net' ? '<p>Таймер не останавливается.</p>' : ''}<button class="primary" data-act="back">Вернуться в бой</button><button data-act="help">Как играть</button>${G.mode === 'bot' ? '<button data-act="again">Начать заново</button>' : ''}<button class="quiet" data-act="leave">Выйти в меню</button>`;
-  else if (name === 'host') card.innerHTML = `<h2>Комната открыта</h2><p>Отправь ссылку сопернику или продиктуй код.</p><div class="code-big">${data.code}</div><button class="primary" data-act="share">Отправить ссылку</button><p class="dots">Ждём соперника</p>${HOW}<button class="quiet" data-act="leave">Закрыть комнату</button>`;
-  else if (name === 'join') card.innerHTML = `<h2>${data && data.busy ? 'Подключаемся' : 'Войти по коду'}</h2>${data && data.busy ? `<div class="code-big">${esc(data.code)}</div><p class="dots">Ищем хозяина комнаты</p>${HOW}` : '<input class="code" id="code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC234" aria-label="Код комнаты"><button class="primary" data-act="enter">Подключиться</button>'}<button class="quiet" data-act="leave">Назад</button>`;
+  else if (name === 'host') card.innerHTML = `<h2>Комната открыта</h2><p>Отправь ссылку сопернику и вернись сюда. Бой начнётся, как только он войдёт.</p><div class="code-big">${data.code}</div><button class="primary" data-act="share">Отправить ссылку</button><p class="dots">Ждём соперника</p>${HOW}<button class="quiet" data-act="leave">Закрыть комнату</button>`;
+  else if (name === 'join') card.innerHTML = `<h2>${data && data.busy ? 'Подключаемся' : 'Войти по коду'}</h2>${data && data.busy ? `<div class="code-big">${esc(data.code)}</div><p class="${data.lost ? 'warn' : 'dots'}">${data.lost ? 'Хозяин комнаты пока не в игре. Попроси вернуться на страницу: бой начнётся сам. Если не помогло, проверь код.' : 'Соединяем с соперником'}</p>${HOW}` : '<input class="code" id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC234" aria-label="Код комнаты"><button class="primary" data-act="enter">Подключиться</button>'}<button class="quiet" data-act="leave">Назад</button>`;
   else if (name === 'full') card.innerHTML = '<h2>В комнате уже двое</h2><p>Попроси новую ссылку или создай свой бой.</p><button class="primary" data-act="host">Создать бой</button><button class="quiet" data-act="leave">В меню</button>';
+  else if (name === 'old') card.innerHTML = '<h2>Игра обновилась</h2><p>У вас с соперником разные версии. Обновите страницу оба: бой не потеряется.</p><button class="primary" data-act="reload">Обновить</button><button class="quiet" data-act="leave">В меню</button>';
+  else if (name === 'fail') card.innerHTML = '<h2>Комната не открылась</h2><p>Браузер не дал включить шифрование. Открой ссылку в обычном Chrome или Safari.</p><button class="primary" data-act="leave">В меню</button>';
   else if (name === 'end') card.innerHTML = endCard(data);
 }
 function endCard(d){
   const S = G.stats, a = G.me, b = foe(), pc = (i) => S.shots[i] ? Math.round(100 * S.hits[i] / S.shots[i]) + '%' : '—';
   const title = d.v === 'draw' ? ['Ничья', ''] : d.v === a ? ['Победа', 'win'] : ['Поражение', 'lose'];
   return `<h2 class="${title[1]}">${title[0]}</h2><p>${d.why}</p><div class="stat"><span></span><b class="m">${esc(myName())}</b><b class="f">${esc(G.foeName)}</b><span>Нанёс урона</span><b>${S.dmg[a]}</b><b>${S.dmg[b]}</b><span>Точность</span><b>${pc(a)}</b><b>${pc(b)}</b><span>Ходов</span><b>${G.last.fight.turn}</b><b></b></div>
-    <button class="primary" data-act="rematch">${G.mode === 'net' ? (G.rematch ? 'Ждём соперника…' : 'Реванш') : 'Ещё бой'}</button><div class="row"><button data-act="endreplay">${icon('replay')}Повтор</button><button data-act="leave">Меню</button></div>`;
+    ${G.mode === 'net' && G.alone ? '<p>Соперник вышел из комнаты.</p>' : `<button class="primary" data-act="rematch" ${G.rematch ? 'disabled' : ''}>${G.mode === 'net' ? (G.rematch ? 'Ждём соперника…' : G.foeRematch ? 'Принять реванш' : 'Реванш') : 'Ещё бой'}</button>`}<div class="row"><button data-act="endreplay">${icon('replay')}Повтор</button><button data-act="leave">Меню</button></div>`;
 }
 $('card').addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]'); if (!b) return; const act = b.dataset.act; SND.init(); snd('tap'); log('input', 'button', act);
@@ -51,7 +52,7 @@ $('card').addEventListener('click', (e) => {
   else if (act === 'help') { G.backTo = G.screen; goto('help'); } else if (act === 'back') goto(G.screen === 'help' && G.backTo !== 'pause' && !inFight() ? 'menu' : 'game');
   else if (act === 'again') startBot(); else if (act === 'rematch') rematch(); else if (act === 'endreplay'){ goto('game'); replay(true); }
   else if (act === 'leave') leave(); else if (act === 'host') hostRoom(); else if (act === 'join'){ goto('join'); setTimeout(() => $('code') && $('code').focus(), 60); }
-  else if (act === 'enter') joinRoom($('code').value); else if (act === 'share') share();
+  else if (act === 'enter') joinRoom($('code').value); else if (act === 'share') share(); else if (act === 'reload') location.reload();
 });
 $('card').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'code') joinRoom(e.target.value); e.stopPropagation(); });
 const inFight = () => ['plan', 'wait', 'play'].includes(G.phase);
@@ -64,8 +65,9 @@ function startBot(){
   G.mode = 'bot'; G.me = 0; G.seed = Math.floor(Date.now() / 7) % 1e6; const st = Object.keys(CORE.STYLES), s = st[G.seed % 3]; G.bot = { style: s, skill: G.save.skill, seed: G.seed };
   G.foeName = 'Бот'; startMatch(G.save.arena++ % CORE.ARENAS.length); save();
 }
+const blank = () => ({ shots: [0, 0], hits: [0, 0], dmg: [0, 0] });
 function startMatch(arena){
-  G.fight = CORE.newFight(arena); G.last = null; G.rematch = false; G.stats = { shots: [0, 0], hits: [0, 0], dmg: [0, 0] }; G.hp = G.fight.units.map(u => u.hp); G.texts = [];
+  G.fight = CORE.newFight(arena); G.last = null; G.rematch = G.foeRematch = G.alone = G.foeReady = false; G.stats = blank(); G.hp = G.fight.units.map(u => u.hp); G.texts = [];
   SCENE.setFight(G.fight, G.me); SCENE.zoomTo(1, null); log('event', 'match.start', `mode=${G.mode} arena=${arena} me=${G.me}`); $('foe-name').textContent = G.foeName; $('me-name').textContent = myName();
   beginTurn(); goto('game'); banner(G.fight.map.name.length > 13 ? 'К бою' : G.fight.map.name, '#ffbd33');
 }
@@ -96,24 +98,24 @@ function commit(auto){
   else NET.commit(G.fight.turn, strip(G.plan));
 }
 function uncommit(){ if (G.phase !== 'wait' || G.mode !== 'net') return; if (NET.cancel(G.fight.turn)){ G.phase = 'plan'; snd('undo'); refresh(); hint(); } else toast('Поздно: соперник уже готов'); }
-function go(plans){
-  const fight = G.fight, res = CORE.resolve(fight, plans), v = res.verdict !== null ? res.verdict : CORE.judge(res.after);
+function go(plans){ digestTurn(G.fight, plans); snd('go'); startPlay(false); }
+function digestTurn(fight, plans){
+  const res = CORE.resolve(fight, plans), v = res.verdict !== null ? res.verdict : CORE.judge(res.after);
   G.last = { fight, plans, res, v, why: CORE.explain(fight, res, G.me) }; log('event', 'turn.resolve', `turn=${fight.turn} verdict=${v} hp=${res.after.units.map(u => u.hp).join('/')}`);
   const hp = fight.units.map(u => u.hp); for (const e of res.events){ if (e.k === 'shot') G.stats.shots[e.u]++; if (e.k === 'hit'){ const real = Math.min(e.amount, hp[e.target]); hp[e.target] -= real; if (e.target !== e.u) G.stats.dmg[e.u] += real; if (e.text !== 'nade') G.stats.hits[e.u]++; } }
-  snd('go'); startPlay(false);
 }
 function startPlay(isReplay){
   const L = G.last, items = [0, 1].map(i => CORE.compile(L.fight, L.plans[i], i).items); let end = 8;
   for (const e of L.res.events) if (e.k !== 'wait') end = Math.max(end, e.t); end = Math.min(CFG.TICKS, end) + 3;
   G.play = { tick: 0, next: 0, hold: 0, end, items, replay: isReplay, rate: isReplay ? CFG.REPLAY_RATE : 1, down: (L.res.events.find(e => e.k === 'down') || { t: -1 }) };
   G.phase = 'play'; G.tool = null; G.hp = L.fight.units.map(u => u.hp); G.texts = []; if (isReplay) SCENE.setFight(L.fight, G.me); SCENE.track(L.fight, items, L.res);
-  $('frame').classList.add('play'); $('frame').classList.toggle('replay', isReplay); SND.hush(true); note([], 'none'); lanes(); hud(); layout(); log('fx.start', isReplay ? 'replay' : 'turn');
+  $('frame').classList.add('play'); $('frame').classList.remove('foe-ready'); $('frame').classList.toggle('replay', isReplay); SND.hush(true); note([], 'none'); lanes(); hud(); layout(); log('fx.start', isReplay ? 'replay' : 'turn');
 }
 function replay(fromEnd){ if (!G.last || (G.phase !== 'plan' && !fromEnd)) return; G.kept = { plan: G.plan, fromEnd }; startPlay(true); }
 function stopReplay(){ const k = G.kept || {}; log('fx.end', 'replay'); $('frame').classList.remove('play', 'replay'); G.play = null; SCENE.zoomTo(1); G.hp = G.last.res.after.units.map(u => u.hp); SCENE.setFight(k.fromEnd ? G.last.res.after : G.fight, G.me); if (k.fromEnd){ G.phase = 'end'; hud(); goto('end', { v: G.last.v, why: whyEnd() }); return; } G.phase = 'plan'; G.plan = k.plan; refresh(); hint(); }
 function finishPlay(){
   if (G.play.replay){ stopReplay(); return; }
-  log('fx.end', 'turn'); G.fight = G.last.res.after; G.play = null; SCENE.zoomTo(1); SCENE.setFight(G.fight, G.me); if (G.mode === 'net') NET.done(G.fight);
+  log('fx.end', 'turn'); G.fight = G.last.res.after; G.play = null; SCENE.zoomTo(1); SCENE.setFight(G.fight, G.me);
   if (G.last.v !== null) endMatch(); else beginTurn();
 }
 function whyEnd(){
@@ -127,20 +129,29 @@ function endMatch(){
   log('event', v === 'draw' ? 'match.draw' : mine ? 'match.win' : 'match.lose', `turns=${G.last.fight.turn}`); $('frame').classList.add('play'); goto('end', { v, why: whyEnd() });
 }
 function rematch(){ if (G.mode === 'bot'){ startBot(); return; } if (G.rematch) return; G.rematch = true; NET.rematch(); goto('end', { v: G.last.v, why: whyEnd() }); }
-function leave(){ if (typeof NET !== 'undefined') NET.leave(); G.phase = 'menu'; G.play = null; $('frame').classList.remove('play', 'replay'); linkBar(''); if (location.hash) history.replaceState(null, '', location.pathname + location.search); showroom(); goto('menu'); }
+function leave(){ NET.leave(); G.code = ''; G.phase = 'menu'; G.play = null; $('frame').classList.remove('play', 'replay'); linkBar(''); if (location.hash) history.replaceState(null, '', location.pathname + location.search); showroom(); goto('menu'); }
 function showroom(){ G.fight = null; SCENE.setFight(CORE.newFight(G.save.arena), 0); layout(); }
 
 // --- комната ---
 function linkBar(t){ let b = $('link'); if (!b){ b = document.createElement('div'); b.id = 'link'; $('frame').appendChild(b); } b.textContent = t; b.style.display = t ? 'block' : 'none'; }
-function hostRoom(){ G.mode = 'net'; const code = NET.host(netEvents(), G.save.name); G.code = code; history.replaceState(null, '', '#j=' + code); goto('host', { code }); }
-function joinRoom(raw){ const code = NET.clean(raw); if (!code){ toast('Код — 6 букв и цифр'); return; } G.mode = 'net'; G.code = code; history.replaceState(null, '', '#j=' + code); goto('join', { busy: true, code }); NET.join(code, netEvents(), G.save.name); }
+function hostRoom(){ G.mode = 'net'; const code = NET.host(netEvents(), G.save.arena++ % CORE.ARENAS.length); save(); G.code = code; history.replaceState(null, '', '#j=' + code); goto('host', { code }); }
+function joinRoom(raw){ const code = NET.clean(raw); if (!code){ toast('Код — 6 букв и цифр'); return; } G.mode = 'net'; G.code = code; history.replaceState(null, '', '#j=' + code); goto('join', { busy: true, code }); NET.join(code, netEvents()); }
 async function share(){ const url = location.origin + location.pathname + '#j=' + G.code, text = 'Вызываю на дуэль. Заходи: '; try { if (navigator.share && matchMedia('(pointer:coarse)').matches){ await navigator.share({ title: 'Дуэль 240', text, url }); return; } } catch (e) { if (e.name === 'AbortError') return; } try { await navigator.clipboard.writeText(url); toast('Ссылка скопирована'); } catch (e) { toast(url); } }
 function netEvents(){ return {
-  start(o){ G.me = o.me; G.foeName = o.name || 'Соперник'; snd('join'); buzz([30, 40, 30]); linkBar(''); startMatch(o.arena); },
-  resume(o){ G.me = o.me; G.foeName = o.name || 'Соперник'; linkBar(''); if (!G.stats) G.stats = { shots: [0, 0], hits: [0, 0], dmg: [0, 0] }; G.fight = o.fight; G.last = null; G.hp = o.fight.units.map(u => u.hp); $('foe-name').textContent = G.foeName; $('me-name').textContent = myName(); SCENE.setFight(G.fight, G.me); beginTurn(); goto('game'); toast('Бой продолжается'); },
-  turn(plans){ if (G.phase === 'play') stopReplay(); go(plans); }, foeReady(on){ G.foeReady = on; refresh(); if (on && G.phase === 'plan'){ toast('Соперник готов'); snd('lock'); } },
-  link(state, sec){ linkBar(state === 'ok' ? '' : state === 'self' ? 'Нет связи. Подключаемся…' : `Соперник отключился. Ждём ${sec} с`); }, full(){ goto('full'); },
-  gone(){ linkBar(''); if (G.phase !== 'end') { G.phase = 'menu'; goto('menu'); } toast('Соперник вышел из боя'); G.rematch = false; if (G.phase === 'end') goto('end', { v: G.last.v, why: whyEnd() }); },
+  lobby(){ goto('host', { code: G.code }); }, nohost(){ if (G.screen === 'join') goto('join', { busy: true, code: G.code, lost: true }); },
+  start(o){ G.me = o.me; G.foeName = 'Соперник'; if (document.hidden) document.title = 'Соперник здесь!'; snd('join'); buzz([30, 40, 30]); linkBar(''); startMatch(o.arena); },
+  // Вернулись в комнату: бой собирается заново по журналу планов.
+  resume(o){
+    G.me = o.me; G.foeName = 'Соперник'; linkBar(''); G.last = null; G.play = null; G.rematch = G.foeRematch = G.alone = G.foeReady = false; G.stats = blank(); G.texts = []; G.fight = CORE.newFight(o.arena); for (const plans of o.log){ digestTurn(G.fight, plans); G.fight = G.last.res.after; }
+    G.hp = G.fight.units.map(u => u.hp); $('foe-name').textContent = G.foeName; $('me-name').textContent = myName(); SCENE.setFight(G.fight, G.me); SCENE.zoomTo(1, null); if (o.over){ G.phase = 'end'; hud(); $('frame').classList.add('play'); goto('end', { v: G.last.v, why: whyEnd() }); return; }
+    beginTurn(); goto('game'); if (o.mine){ G.plan = o.mine.map(q => ({ ...q, b: ++G.bundle })); G.phase = 'wait'; refresh(); } toast('Бой продолжается');
+  },
+  turn(plans){ if (G.phase === 'play') stopReplay(); G.foeReady = false; go(plans); },
+  foeReady(on){ G.foeReady = on; refresh(); if (on && G.phase === 'plan'){ toast('Соперник готов'); snd('lock'); } },
+  foeRematch(){ G.foeRematch = true; if (G.screen === 'end' && !G.rematch){ snd('lock'); goto('end', { v: G.last.v, why: whyEnd() }); } },
+  link(o){ linkBar(o.state === 'ok' ? '' : o.state === 'self' ? 'Нет связи. Подключаемся…' : o.sec ? `Соперник отключился. Ждём ${o.sec} с` : 'Соперник не вернулся. Подожди или выйди в меню'); },
+  full(){ goto('full'); }, old(){ goto('old'); }, fail(){ goto('fail'); },
+  gone(){ linkBar(''); toast('Соперник вышел из комнаты'); if (G.phase === 'end' || (G.last && G.last.v !== null)){ G.alone = true; G.rematch = false; if (G.screen === 'end') goto('end', { v: G.last.v, why: whyEnd() }); } else leave(); },
 }; }
 
 // --- планирование ---
@@ -192,7 +203,7 @@ function refresh(){
   for (const b of $('tools').children){ const t = b.dataset.tool; b.classList.toggle('on', G.tool === t); b.disabled = !plan || l < CFG.COST[t] || (t === 'nade' && me.nades < 1); } $('nade-s').innerHTML = me.nades ? '<b>20</b> ОД · −60' : 'нет';
   $('b-undo').disabled = !plan || !G.plan.length; $('b-wait').disabled = !plan || !l; const r = $('b-ready'); r.className = plan ? (G.plan.length ? 'primary' : 'primary skip') : 'primary wait';
   $('ready-t').textContent = plan ? (G.plan.length ? 'Готов' : 'Пропустить ход') : G.mode === 'net' ? 'Изменить' : 'Ходим'; $('ready-s').textContent = plan ? (l && G.plan.length ? `осталось ${l} ОД` : '') : G.mode === 'net' ? 'ждём соперника' : '';
-  lanes(); hud();
+  $('frame').classList.toggle('foe-ready', !!(G.mode === 'net' && G.foeReady)); lanes(); hud();
   const o = { items: c.items, startCell: G.fight.units[G.me].cell, ghostCell: me.cell, foeCell: foeU.cell };
   if (plan && !G.tool){ const d = CORE.flood(G.fight.map.cells, me.cell, foeU.cell), can = Math.floor(l / CFG.COST.move); o.reach = []; for (let q = 0; q < d.length; q++) if (d[q] > 0 && d[q] <= can) o.reach.push(q); }
   if (plan && G.tool){ const nade = G.tool === 'nade', R = nade ? CFG.NADE_RANGE : CFG.RANGE; o.range = { cell: me.cell, r: R }; o.sight = []; for (let q = 0; q < CORE.W * CORE.H; q++) if (!CORE.isVoid(q) && q !== me.cell && (nade ? CORE.checkNade(map, me, q) === '' : CORE.dist(me.cell, q) <= R && map.cells[q] !== CORE.WALL && CORE.clear(map, me.cell, q, false))) o.sight.push(q); }
@@ -200,14 +211,14 @@ function refresh(){
 }
 
 // --- надписи поверх сцены ---
-const ov = $('ov'), cx = ov.getContext('2d'); let vw = 390, vh = 844, vd = 1;
+const ov = $('ov'), cx = ov.getContext('2d'); if (!cx.roundRect) cx.roundRect = cx.rect; let vw = 390, vh = 844, vd = 1;
 function pill(x, y, t, bg, fg, s){ cx.font = `600 ${s || 14}px Duel, sans-serif`; const w = cx.measureText(t).width + 12, h = (s || 14) + 7; cx.fillStyle = bg; cx.beginPath(); cx.roundRect(x - w / 2, y - h / 2, w, h, 6); cx.fill(); cx.fillStyle = fg; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(t, x, y + 1); return w; }
 function drawOverlay(t){
   cx.setTransform(vd, 0, 0, vd, 0, 0); cx.clearRect(0, 0, vw, vh); if (!G.fight || G.phase === 'menu') return;
   for (const id of [foe(), G.me]){ if (G.hp[id] <= 0) continue; const p = SCENE.screen(SCENE.head(id)), w = 46; cx.fillStyle = '#081318d0'; cx.beginPath(); cx.roundRect(p.x - w / 2 - 2, p.y - 6, w + 4, 11, 4); cx.fill(); cx.fillStyle = id === G.me ? '#26d3bf' : '#ff5b45'; cx.fillRect(p.x - w / 2, p.y - 4, w * G.hp[id] / CFG.HP, 7); }
   if ((G.phase === 'plan' || G.phase === 'wait') && G.view){
     const { c, o } = G.view, foeC = o.foeCell, d = CORE.dist(o.ghostCell, foeC), open = CORE.clear(c.map, o.ghostCell, foeC, false), p = SCENE.screen(SCENE.head(foe()));
-    if (G.phase === 'plan') pill(p.x, p.y - 19, d > CFG.RANGE ? `далеко ${d}` : open ? `◎ ${d}` : `стена ${d}`, d > CFG.RANGE ? '#3b4d55' : open ? '#ffbd33' : '#5b4a3a', d <= CFG.RANGE && open ? '#2b1d02' : '#fff', 14);
+    const high = p.y - 19 < 72; if (G.phase === 'plan') pill(high ? p.x - 58 : p.x, high ? p.y + 1 : p.y - 19, d > CFG.RANGE ? `далеко ${d}` : open ? `◎ ${d}` : `стена ${d}`, d > CFG.RANGE ? '#3b4d55' : open ? '#ffbd33' : '#5b4a3a', d <= CFG.RANGE && open ? '#2b1d02' : '#fff', 14);
     const stack = {}; for (const it of c.items){ if (it.o.k === 'move'){ const q = SCENE.screen(SCENE.place(it.o.cell)); pill(q.x, q.y + 12, String(it.start + it.cost), '#0c4a44e6', '#dffff9', 12); } else if (CORE.isShot(it.o.k) || it.o.k === 'nade'){ const cell = it.o.lock === 'cell' || it.o.k === 'nade' ? it.o.cell : foeC, q = SCENE.screen(SCENE.place(cell)), n = stack[cell] = (stack[cell] || 0) + 1, wall = blockedBy(it); pill(q.x + 23, q.y + 9 - (n - 1) * 20, String(it.start + it.cost), wall >= 0 ? '#8d8f8a' : '#ffbd33', '#2b1d02', 13); if (wall >= 0){ const w = SCENE.screen(SCENE.place(wall, 0.7)); pill(w.x, w.y, '✕', '#d8321d', '#fff', 15); } } }
   }
   G.texts = G.texts.filter(x => t < x.t + x.d); for (const x of G.texts){ const k = (t - x.t) / x.d, p = SCENE.screen(x.p), s = x.s * (k < 0.12 ? 0.6 + k / 0.12 * 0.65 : 1.25 - Math.min(1, (k - 0.12) * 6) * 0.25); cx.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1; cx.font = `700 ${s}px Duel, sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.lineJoin = 'round'; cx.lineWidth = s * 0.16; cx.strokeStyle = '#0b171d'; const y = p.y - 30 * (1 - Math.pow(1 - k, 2)) - x.o; cx.strokeText(x.text, p.x, y); cx.fillStyle = x.c; cx.fillText(x.text, p.x, y); cx.globalAlpha = 1; }
@@ -271,7 +282,9 @@ $('b-ready').onclick = () => { SND.init(); if (G.phase === 'wait') uncommit(); e
 $('b-menu').onclick = () => { snd('tap'); if (G.phase !== 'menu') goto('pause'); };
 $('b-mute').onclick = () => { G.save.muted = !G.save.muted; SND.mute(G.save.muted); save(); hud(); log('input', 'button', 'mute=' + G.save.muted); };
 addEventListener('keydown', (e) => { const k = e.key.toLowerCase(), t = { 1: 'quick', 2: 'aim', 3: 'burst', 4: 'nade' }[k]; if (e.metaKey || e.ctrlKey || G.screen !== 'game') return; if (t) setTool(t); else if (k === 'z' || k === 'backspace') undo(); else if (k === 'w') wait4(); else if (k === 'enter') commit(false); else if (k === 'r') replay(false); else if (k === 'escape') goto('pause'); });
-document.addEventListener('visibilitychange', () => { log('event', document.hidden ? 'hide' : 'show'); if (!document.hidden && typeof NET !== 'undefined') NET.wake(); });
+document.addEventListener('visibilitychange', () => { log('event', document.hidden ? 'hide' : 'show'); if (!document.hidden){ document.title = 'Дуэль 240'; NET.wake(); awake(); } });
+// В комнате экран не гаснет: заснувший телефон рвёт связь.
+let lock = null; async function awake(){ try { if (G.mode === 'net' && G.code && navigator.wakeLock && !document.hidden){ if (!lock || lock.released) lock = await navigator.wakeLock.request('screen'); } else if (lock){ await lock.release(); lock = null; } } catch (e) {} }
 addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h.startsWith('j=') && h.slice(2) !== G.code) joinRoom(h.slice(2)); });
 
 // --- дебаг-хук ---
@@ -286,8 +299,9 @@ window.DUEL_240 = {
 };
 
 // --- старт ---
-SND.mute(G.save.muted);
+SND.mute(G.save.muted); NET.log = log; NET.build = document.querySelector('meta[name=build]').content;
+addEventListener('online', () => NET.wake());
 try { SCENE.init($('gl')); } catch (e) { G.phase = 'menu'; $('overlay').className = 'on dim'; $('card').innerHTML = '<h2>Нужен WebGL</h2><p>Этот браузер не показывает 3D. Открой игру в Chrome или Safari.</p>'; log('event', 'fault', e.message); return; }
-const boot = () => { showroom(); SCENE.warm(); const h = location.hash.slice(1); if (h.startsWith('j=') && typeof NET !== 'undefined') joinRoom(h.slice(2)); else goto(h === 'help' ? 'help' : 'menu'); if (h === 'bot') startBot(); layout(true); requestAnimationFrame(frame); log('event', 'boot', 'three r' + THREE.REVISION); };
+const boot = () => { showroom(); SCENE.warm(); const h = location.hash.slice(1); if (h.startsWith('j=') && NET.clean(h.slice(2))) joinRoom(h.slice(2)); else goto(h === 'help' ? 'help' : 'menu'); if (h === 'bot') startBot(); layout(true); requestAnimationFrame(frame); log('event', 'boot', 'three r' + THREE.REVISION); };
 Promise.race([document.fonts ? document.fonts.load('600 20px Duel', 'Дуэль 240') : 0, new Promise(r => setTimeout(r, 1200))]).then(boot, boot);
 })();

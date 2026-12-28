@@ -20,9 +20,12 @@ const CFG = {
   NADE_NEAR: 35,      // урон на соседних гексах
   MAX_TURNS: 12,      // после этого хода победу решает здоровье
   COST: { move: 8, run: 5, quick: 12, aim: 20, burst: 16, nade: 20, wait: 1, toggleRun: 1, crouch: 2 },
-  TURN_MS: 45000,     // время на план
-  FIRST_MS: 90000,    // время на план первого хода
-  TICK_MS: 135,       // длительность такта на экране
+  TURN_MS: 35000,     // время на план
+  FIRST_MS: 60000,    // время на план первого хода
+  RUSH_MS: 15000,     // соперник готов — у второго остаётся не больше этого
+  TICK_MS: 122,       // длительность такта на экране рядом с выстрелом и взрывом
+  PACE_AIM: 1.55,     // во сколько раз быстрее идёт время, пока кто-то целится
+  PACE_RUN: 2.2,      // … и пока оба только ходят или ждут
   REPLAY_RATE: 0.55,  // скорость повтора
   LINK_WAIT_MS: 60000 // через сколько молчания предложить выйти из комнаты
 };
@@ -37,24 +40,24 @@ const ARENAS = [
     ' ...... ',
     ' .#..=.. ',
     ' ..##.. ',
-    '  ....#. ',
-    '  .@.=. ',
+    '  .@..#. ',
+    '  ...=. ',
     '         '] },
   { name: 'Диспетчерская', rows: [
     ' .#.=.#. ',
     ' ...... ',
     ' #.=.#.. ',
     ' ...#.. ',
-    '  .#...= ',
-    '  .@.#. ',
+    '  .#@..= ',
+    '  ...#. ',
     '         '] },
   { name: 'Ремзона', rows: [
     ' .=.#.=. ',
     ' ...... ',
     ' .##..#. ',
     ' ...=.. ',
-    '  .#..#. ',
-    '  .@... ',
+    '  .#@.#. ',
+    '  ..... ',
     '         '] },
 ];
 const W = 9, H = 13;
@@ -378,36 +381,29 @@ function path(fight, id, from, to){
   return out;
 }
 
-// --- итог хода словами: почему попал, почему промазал ---
+// --- итог хода словами: почему попал, почему промазал. Урон показывают отдельно, такты игроку не называются ---
 function explain(fight, res, me){
   const foe = 1 - me, ev = res.events, out = [];
   const lastMove = (id, t) => { let m = null; for (const e of ev) if (e.k === 'move' && e.u === id && e.t <= t) m = e; return m; };
   const cellAt = (id, t) => { const m = lastMove(id, t); return m ? m.to : fight.units[id].cell; };
   const visits = (id, cell) => { const e = ev.find(x => x.k === 'move' && x.u === id && x.to === cell); return e ? e.t : fight.units[id].cell === cell ? 0 : -1; };
   const sum = (id) => ev.reduce((s, e) => s + (e.k === 'hit' && e.target === id ? e.amount : 0), 0);
-  const bump = ev.find(e => e.k === 'block' && e.text === 'Столкновение' && e.u === me);
-  if (bump) out.push({ tone: 'warn', text: `Столкнулись на такте ${bump.t}: оба остались на местах.` });
-  const wide = ev.find(e => e.u === me && (e.k === 'miss' || (e.k === 'block' && e.text === 'Пуля ушла в стену')));
-  if (wide){
-    const m = lastMove(foe, wide.t);
-    if (wide.k === 'block') out.push({ tone: 'warn', text: m ? `Он ушёл за стену на такте ${m.t}, твой выстрел был на ${wide.t}.` : `Выстрел на такте ${wide.t} попал в стену.` });
-    else if (wide.text === 'Цели в клетке нет'){
-      const v = visits(foe, wide.to);
-      out.push({ tone: 'warn', text: v < 0 ? 'Ты стрелял на упреждение, но он туда не пошёл.' : v > wide.t ? `Рано: он зашёл в клетку на такте ${v}, выстрел был на ${wide.t}.` : `Поздно: он ушёл из клетки до такта ${wide.t}.` });
-    } else if (wide.text === 'Цель вне дальности оружия') out.push({ tone: 'warn', text: `К такту ${wide.t} он отошёл дальше ${CFG.RANGE} клеток.` });
+  if (ev.some(e => e.k === 'block' && e.text === 'Столкновение' && e.u === me)) out.push({ tone: 'warn', text: 'Вы столкнулись и остались на местах.' });
+  const mine = sum(foe), his = sum(me), got = ev.find(e => e.k === 'hit' && e.target === me), wide = ev.find(e => e.u === me && (e.k === 'miss' || (e.k === 'block' && e.text === 'Пуля ушла в стену')));
+  if (wide && !mine){
+    if (wide.k === 'block') out.push({ tone: 'warn', text: lastMove(foe, wide.t) ? 'Он успел уйти за стену.' : 'Твоя пуля попала в стену.' });
+    else if (wide.text === 'Цели в клетке нет'){ const v = visits(foe, wide.to); out.push({ tone: 'warn', text: v < 0 ? 'Ты ждал его в клетке, но он туда не пошёл.' : v > wide.t ? 'Рано: он зашёл в клетку после выстрела.' : 'Поздно: он ушёл из клетки до выстрела.' }); }
+    else if (wide.text === 'Цель вне дальности оружия') out.push({ tone: 'warn', text: 'Он отошёл дальше, чем бьёт карабин.' });
   }
-  const mine = sum(foe), his = sum(me), got = ev.find(e => e.k === 'hit' && e.target === me);
-  if (mine){
-    const h = ev.find(e => e.k === 'hit' && e.target === foe && e.u === me);
-    if (h) out.push({ tone: 'good', text: h.text === 'nade' ? `Граната достала его: −${mine}.` : `Попал на такте ${h.t}: −${mine}.` });
-  }
+  if (mine && ev.some(e => e.k === 'hit' && e.target === foe && e.u === me && e.text === 'nade')) out.push({ tone: 'good', text: 'Граната достала его.' });
   if (got){
     const m = lastMove(me, got.t);
-    if (got.u === me) out.push({ tone: 'bad', text: `Тебя задело своей гранатой: −${his}.` });
-    else if (got.text === 'nade') out.push({ tone: 'bad', text: `Его граната достала тебя: −${his}.` });
-    else out.push({ tone: 'bad', text: m && !clear(fight.map, got.from, m.from) ? `Ты вышел из укрытия на такте ${m.t}, он попал на ${got.t}: −${his}.` : `Он попал на такте ${got.t}: −${his}.` });
+    if (got.u === me) out.push({ tone: 'bad', text: 'Тебя задело своей гранатой.' });
+    else if (got.text === 'nade') out.push({ tone: 'bad', text: 'Его граната достала тебя.' });
+    else if (m && !clear(fight.map, got.from, m.from)) out.push({ tone: 'bad', text: 'Он поймал тебя на выходе из укрытия.' });
   }
-  if (!out.length) out.push({ tone: 'calm', text: cellAt(foe, 40) === fight.units[foe].cell && cellAt(me, 40) === fight.units[me].cell ? 'Оба выжидали.' : 'Без попаданий. Сменили позиции.' });
+  if (!out.length) out.push(mine && his ? { tone: mine >= his ? 'good' : 'bad', text: 'Обменялись попаданиями.' } : mine ? { tone: 'good', text: 'Чистое попадание.' } : his ? { tone: 'bad', text: 'Он попал, ты нет.' }
+    : { tone: 'calm', text: cellAt(foe, 40) === fight.units[foe].cell && cellAt(me, 40) === fight.units[me].cell ? 'Оба выжидали.' : 'Без попаданий. Сменили позиции.' });
   return out;
 }
 

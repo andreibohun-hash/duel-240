@@ -298,11 +298,12 @@ const SCENE = (() => {
   function hover(c){ hoverCell = c; plan.hover.visible = c >= 0; if (c >= 0){ const p = place(c); plan.hover.position.set(p.x, 0.04, p.z); } }
 
   // --- камера: в план видно всё поле, в розыгрыше она подъезжает к месту боя ---
-  let pitch = VIEW.PITCH_MAX, whole = { x: 0, z: 0, d: 30 }, want = null; const view = { x: 0, z: 0, d: 30 };
-  function aimCam(v){ const a = pitch * Math.PI / 180; cam.position.set(v.x, Math.sin(a) * v.d, v.z + Math.cos(a) * v.d); cam.lookAt(v.x, 0, v.z); }
+  // p — наклон, o — сдвиг кадра по вертикали: панель в бою ниже, и поле плавно занимает её место.
+  let pitch = VIEW.PITCH_MAX, whole = { x: 0, z: 0, d: 30, p: 50, o: 0 }, want = null, punch = 0; const view = { x: 0, z: 0, d: 30, p: 50, o: 0 };
+  function aimCam(v){ const a = v.p * Math.PI / 180; if (cam.view === null || cam.view.offsetY !== v.o || cam.view.fullWidth !== size.w || cam.view.fullHeight !== size.h) cam.setViewOffset(size.w, size.h, 0, v.o, size.w, size.h); cam.position.set(v.x, Math.sin(a) * v.d, v.z + Math.cos(a) * v.d); cam.lookAt(v.x, 0, v.z); }
   // Точка и расстояние, с которых все точки помещаются в свободный прямоугольник между панелями.
   function fit(points, pad){
-    const a = pitch * Math.PI / 180, sn = Math.sin(a), cs = Math.cos(a), t = Math.tan(VIEW.FOV * Math.PI / 360), kx = t * size.w / size.h * (rect.w - (pad || 0) * 2) / size.w, ky = t * (rect.h - (pad || 0)) / size.h, v = { x: 0, z: 0, d: 30 };
+    const a = pitch * Math.PI / 180, sn = Math.sin(a), cs = Math.cos(a), t = Math.tan(VIEW.FOV * Math.PI / 360), kx = t * size.w / size.h * (rect.w - (pad || 0) * 2) / size.w, ky = t * (rect.h - (pad || 0)) / size.h, v = { x: 0, z: 0, d: 30, p: pitch, o: size.h / 2 - (rect.y + rect.h / 2) };
     for (let n = 0; n < 24; n++){
       let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, d = 0;
       for (const p of points){ const dx = p.x - v.x, dz = p.z - v.z, up = p.y * cs - dz * sn, front = p.y * sn + dz * cs, w = v.d - front; x0 = Math.min(x0, dx / w); x1 = Math.max(x1, dx / w); y0 = Math.min(y0, up / w); y1 = Math.max(y1, up / w); d = Math.max(d, front + Math.abs(dx) / kx, front + Math.abs(up) / ky); }
@@ -312,9 +313,9 @@ const SCENE = (() => {
   }
   const edges = () => { const out = []; for (let c = 0; c < CORE.W * CORE.H; c++) if (!CORE.isVoid(c)){ const p = place(c); for (const [x, y, z] of [[-0.62, 0, 0], [0.62, 0, 0], [0, 0, 0.75], [0, 0.95, -0.5]]) out.push(new V3(p.x + x, y, p.z + z)); } return out; };
   function layout(w, h, r){
-    size = { w, h }; rect = r; dpr = Math.min(window.devicePixelRatio || 1, 2); gl.setPixelRatio(dpr); gl.setSize(w, h, false); cam.aspect = w / h;
+    const snap = size.w !== w || size.h !== h || !gl.domElement.width || view.first !== false; view.first = false; size = { w, h }; rect = r; if (snap){ dpr = Math.min(window.devicePixelRatio || 1, 2); gl.setPixelRatio(dpr); gl.setSize(w, h, false); cam.aspect = w / h; }
     for (pitch = VIEW.PITCH_MAX; ; pitch -= 2){ whole = fit(edges(), 3); if (!whole.tall || pitch <= VIEW.PITCH_MIN) break; }    // не влезло по высоте — сначала положить камеру, потом уже отъезжать
-    cam.setViewOffset(w, h, 0, h / 2 - (r.y + r.h / 2), w, h); cam.updateProjectionMatrix(); Object.assign(view, want || whole); aimCam(view); cam.updateMatrixWorld();
+    if (show) frameTurn(); if (snap){ Object.assign(view, want || whole); aimCam(view); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); }
   }
   // Кадр хода: оба бойца на всём пути и всё, куда они стреляют.
   function frameTurn(){
@@ -367,19 +368,19 @@ const SCENE = (() => {
       const side = new V3(-d.z, 0, d.x); chips(muz.clone().addScaledVector(d, -0.6), 1, ['#ffcf3f'], { v: 0.4, s: 0.9, long: 2.2, dir: side.multiplyScalar(0.6), up: 1.3, life: 1 });
       if (wall){ chips(t, 16, ['#d8d0bf', '#b4c8d2', '#8d8372'], { v: 1.7, dir: d.clone().multiplyScalar(-0.6) }); chips(t, 4, ['#ffd27a'], { v: 2.6, s: 0.5, long: 2, life: 0.35 }); puff(t, { s: 0.3, to: 1.05, d: 0.55, a: 0.65, c: '#d8cfbd' }); }
       else if (!hit){ chips(t.clone().setY(0.05), 8, ['#cbbfa6', '#8d8372'], { v: 0.9, up: 1.3 }); puff(t, { s: 0.2, to: 0.75, d: 0.45, a: 0.55, c: '#d8cfbd' }); }
-      if (!soft) shake = Math.max(shake, aimed ? 0.06 : 0.035);
+      if (!soft){ shake = Math.max(shake, aimed ? 0.06 : 0.035); punch = Math.max(punch, 0.02); }
     }
     else if (e.k === 'hit'){
       const v = men[e.target], p = v.g.position.clone().setY(0.85); if (soft){ ring(p, { s: 0.7, d: 0.3, c: '#ffd27a' }); puff(p, { glow: true, s: 0.6, to: 0.3, d: 0.14 }); return null; }
       const d = p.clone().sub(place(e.from)).setY(0); if (d.lengthSq() < 0.01) d.set(0, 0, 1); d.normalize(); v.flash = 1; v.lean = e.amount >= 35 ? 1.15 : 0.8; v.push.copy(d);
       chips(p, e.amount >= 35 ? 24 : 12, ['#ff5a3c', '#ffb12e', '#fff0c8', v.own ? PAL.me : PAL.foe], { v: 2.1, dir: d, s: 1 }); puff(p, { glow: true, s: 1.1, to: 0.4, d: 0.15 }); ring(p, { s: 0.9, d: 0.26, c: '#fff0c8' });
-      shake = Math.max(shake, 0.04 + e.amount * 0.0018); out = { stop: e.amount >= 35 ? 95 : 50 };
+      shake = Math.max(shake, 0.04 + e.amount * 0.0018); punch = Math.max(punch, 0.03 + e.amount * 0.0011); out = { stop: e.amount >= 35 ? 95 : 50 };
     }
     else if (e.k === 'blast'){
       const p = place(e.to); flare(p.clone().setY(0.9), soft ? 4 : 14, '#ffb060'); if (soft){ puff(p.clone().setY(0.3), { glow: true, s: 1.6, to: 0.6, d: 0.25 }); ring(p, { s: 1.6, d: 0.45, c: '#ffb060' }); for (let i = 0; i < 3; i++) puff(p.clone().add(new V3(R(-0.4, 0.4), 0.3, R(-0.4, 0.4))), { s: 0.4, to: 1.2, d: 0.6, a: 0.4, c: '#a59b8b' }); return null; }
       puff(p.clone().setY(0.4), { glow: true, s: 3.9, to: 1.2, d: 0.28 }); puff(p.clone().setY(0.3), { glow: true, s: 1.4, to: 3.2, d: 0.42, c: '#ffb060' }); ring(p, { s: 2, d: 0.42, c: '#fff0c8' }); ring(p, { s: 1.4, d: 0.6, c: '#ff9a3c' });
       for (let i = 0; i < 9; i++) puff(p.clone().add(new V3(R(-0.6, 0.6), R(0.2, 0.8), R(-0.6, 0.6))), { s: R(0.5, 0.9), to: R(1.4, 2.4), d: R(0.8, 1.7), a: 0.6, c: i % 2 ? '#6e665b' : '#a59b8b', v: new V3(R(-0.4, 0.4), R(0.5, 1.2), R(-0.4, 0.4)) });
-      chips(p.clone().setY(0.2), 40, ['#5b5348', '#a69c89', '#d8d0bf', '#ff9a3c'], { v: 3.8, up: 2.3, s: 1.3, life: 1.2 }); scorch(p, 2.2); shake = Math.max(shake, VIEW.SHAKE); out = { stop: 110 };
+      chips(p.clone().setY(0.2), 40, ['#5b5348', '#a69c89', '#d8d0bf', '#ff9a3c'], { v: 3.8, up: 2.3, s: 1.3, life: 1.2 }); scorch(p, 2.2); shake = Math.max(shake, VIEW.SHAKE); punch = 0.09; out = { stop: 110 };
     }
     else if (isBump(e)){ const p = place(e.from).lerp(place(e.to), 0.5).setY(0.7); puff(p, { s: 0.3, to: 0.9, d: 0.3, a: 0.7 }); chips(p, 6, ['#fff0c8', '#cbbfa6'], { v: 1.4, s: 0.7, life: 0.5 }); if (!soft) shake = Math.max(shake, 0.05); }
     else if (e.k === 'down'){ show.down[e.target] = true; const p = men[e.target].g.position.clone(), d = p.clone().sub(place(e.from)).setY(0); if (d.lengthSq() > 0.01) men[e.target].push.copy(d.normalize()); puff(p.clone().setY(0.1), { s: 0.6, to: 1.9, d: 0.9, a: 0.5, c: '#cbbfa6' }); ring(p, { s: 1.8, d: 0.6, c: '#ffffff' }); out = { stop: 170, kill: true }; }
@@ -423,8 +424,9 @@ const SCENE = (() => {
       if (busy){ flyNade(act.tick, act); drawSights(act.tick, act); }
     }
     if (plan.mark.count) plan.mark.material.opacity = 0.75 + Math.sin(clock * 6) * 0.25;
-    const to = want || whole, k = Math.min(1, dt * (want ? 3.2 : 6)); for (const n of ['x', 'z', 'd']) view[n] += (to[n] - view[n]) * k;
-    const v = { ...view, d: view.d * zoom }; if (focus){ const f = Math.min(1, (1 - zoom) * 4); v.x += (focus.x - v.x) * f; v.z += (focus.z - v.z) * f; } aimCam(v);
+    const to = want || whole, real = Math.min(1, Math.max(0, now - (view.at || now)) / 1000), k = 1 - Math.exp(-real * (want ? 3.6 : 10)); view.at = now;   // по часам, а не по кадрам: на слабом телефоне поле замирает так же быстро
+    punch = Math.max(0, punch - dt * (0.1 + punch * 7)); for (const n of ['x', 'z', 'd', 'p', 'o']) view[n] += (to[n] - view[n]) * k;
+    const v = { ...view, d: view.d * zoom * (reduced ? 1 : 1 - punch) }; if (focus){ const f = Math.min(0.55, (1 - zoom) * 3); v.x += (focus.x - v.x) * f; v.z += (focus.z - v.z) * f; } aimCam(v);
     if (shake > 0.001 && !reduced){ cam.position.x += Math.sin(now * 0.071) * shake; cam.position.y += Math.sin(now * 0.093 + 2) * shake; }
     gl.render(scene, cam);
   }
@@ -437,6 +439,6 @@ const SCENE = (() => {
   return { init, layout, setFight, showPlan, clearPlan, hover, pick, screen, place, track, frame, impact, get men(){ return men; }, get show(){ return show; }, get info(){ return gl.info.render; },
     head: (id) => men[id] ? men[id].g.position.clone().setY(men[id].down ? 0.5 : 1.75 - men[id].kneel * 0.25) : new V3(), chest: (id) => men[id].g.position.clone().setY(0.6),
     rebuild(){ const f = idleFight; idleFight = null; for (const m of men){ scene.remove(m.g); scene.remove(m.ring); } men.length = 0; for (const k in plan) scene.remove(k === 'ghost' ? plan.ghost.g : plan[k]); makePlan(); setFight(f, me); },
-    settle(){ if (act){ act.tick = act.end; act.next = act.ev.length; men[me].off.set(0, 0, 0); } }, again(){ if (act){ const a = manAt(me, act.tick, act); act.tick = act.next = 0; slide(me, a, manAt(me, 0, act)); } }, get busy(){ return !!act && act.tick < act.end; }, onAct(f){ heard = f; },
+    settle(){ if (act){ act.tick = act.end; act.next = act.ev.length; men[me].off.set(0, 0, 0); } }, again(){ if (act){ const a = manAt(me, act.tick, act); act.tick = act.next = 0; slide(me, a, manAt(me, 0, act)); } }, get busy(){ return !!act && act.tick < act.end; }, get actTick(){ return act && act.tick < act.end ? act.tick : -1; }, expect(){ return act ? act.ev.reduce((s, e) => s + (e.k === 'hit' && e.target === 1 - me ? e.amount : 0), 0) : 0; }, onAct(f){ heard = f; },
     zoomTo(z, p){ zoomTo = z; if (p !== undefined) focus = p; }, warm(){ gl.compile(scene, cam); }, shaking: () => shake };
 })();
